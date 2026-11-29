@@ -63,6 +63,18 @@ var ui: GalaxyUI
 var dimmer: ColorRect
 var brightness := 1.0
 
+# Diving into a star: "galaxy" -> "diving" -> "system" -> "leaving" -> "galaxy"
+var mode := "galaxy"
+var system: StarSystem
+var flash: ColorRect
+var flash_tint := Color.WHITE
+var dive_t := 0.0
+var dive_target := Vector3.ZERO
+var saved_focus := Vector3.ZERO
+var saved_dist := 13.0
+var saved_pitch := 0.62
+var dive_frame := -1
+
 var capture_dir := ""
 var capture_every := 600
 var capture_frames := 0
@@ -140,6 +152,15 @@ func _ready() -> void:
 	vig.set_shader_parameter("feather", 0.1)
 	vignette.material = vig
 	layer.add_child(vignette)
+	flash = ColorRect.new()
+	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.color = Color(1, 1, 1, 0)
+	layer.add_child(flash)
+	layer.move_child(flash, 0)   # under the vignette, so the edges stay black
+	system = StarSystem.new()
+	system.visible = false
+	add_child(system)
 	dimmer = ColorRect.new()
 	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dimmer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -169,6 +190,8 @@ func _parse_args() -> void:
 				capture_hud = true
 			"--log":
 				log_mode = true
+			"--dive":
+				dive_frame = val.to_int()
 			"--scenario":
 				if val in SCENARIOS:
 					scenario = val
@@ -260,6 +283,7 @@ func make_core(pos: Vector3, vel: Vector3, normal: Vector3, mass: float, frac_en
 
 
 func load_scenario(name: String) -> void:
+	_snap_to_galaxy()
 	scenario = name
 	cores.clear()
 	sim_time = 0.0
@@ -428,7 +452,7 @@ func _process(delta: float) -> void:
 	if need_init:
 		need_init = false
 		steps.append([core_bytes(), PackedFloat32Array([0.0, 0.0, 1.0, seed_value, 0, cores.size(), settings.dark, 0])])
-	if not paused:
+	if not paused and mode == "galaxy":
 		var total := minf(delta, 0.05) * SIM_RATE * float(settings.warp)
 		var n := clampi(int(ceil(total / MAX_DT)), 1, MAX_SUBSTEPS)
 		var dt := minf(total / n, MAX_DT)
@@ -439,8 +463,9 @@ func _process(delta: float) -> void:
 	if not steps.is_empty():
 		sim.step(steps)
 
-	# camera: drift slowly, follow the centre of mass
-	focus = focus.lerp(_mass_centre(), 1.0 - exp(-delta * 1.2))
+	_update_view(delta)
+	if frame_count == dive_frame:
+		dive_random()
 	if not dragging:
 		yaw += delta * 0.035 * float(settings.drift)
 	var dir := Vector3(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw))
@@ -458,7 +483,7 @@ func _process(delta: float) -> void:
 
 	for i in glows.size():
 		var g := glows[i]
-		g.visible = i < cores.size() and cores[i].alive
+		g.visible = star_mesh.visible and i < cores.size() and cores[i].alive
 		if g.visible:
 			var c := cores[i]
 			g.position = c.pos
@@ -474,6 +499,114 @@ func _process(delta: float) -> void:
 			Engine.get_frames_per_second(), cores[0].pos.distance_to(cores[-1].pos)])
 	if capture_dir != "":
 		_capture()
+
+
+# --------------------------------------------
+#  Diving into a star
+# --------------------------------------------
+func _update_view(delta: float) -> void:
+	match mode:
+		"galaxy":
+			# follow the centre of mass
+			focus = focus.lerp(_mass_centre(), 1.0 - exp(-delta * 1.2))
+		"diving":
+			dive_t = minf(dive_t + delta / 3.2, 1.0)
+			var e := smoothstep(0.0, 1.0, dive_t)
+			focus = saved_focus.lerp(dive_target, minf(1.0, e * 1.8))
+			dist = saved_dist * pow(0.015 / saved_dist, e)
+			flash.color = Color(flash_tint, smoothstep(0.78, 1.0, dive_t))
+			if dive_t >= 1.0:
+				mode = "system"
+				star_mesh.visible = false
+				system.visible = true
+				focus = Vector3.ZERO
+				dist = system.outer_radius * 1.5 + 4.0
+				pitch = 0.42
+				ui.on_mode(mode)
+		"system":
+			if not paused:
+				system.advance(delta * float(settings.warp))
+			flash.color.a = maxf(0.0, flash.color.a - delta * 1.3)
+		"leaving":
+			dive_t = minf(dive_t + delta / 2.8, 1.0)
+			if dive_t < 0.2:
+				flash.color = Color(flash_tint, dive_t / 0.2)
+			else:
+				if system.visible:
+					system.visible = false
+					star_mesh.visible = true
+					pitch = saved_pitch
+				var e := smoothstep(0.0, 1.0, (dive_t - 0.2) / 0.8)
+				dist = saved_dist * pow(0.015 / saved_dist, 1.0 - e)
+				focus = dive_target.lerp(saved_focus, e)
+				flash.color.a = 1.0 - smoothstep(0.2, 0.5, dive_t)
+				if dive_t >= 1.0:
+					mode = "galaxy"
+					dist = saved_dist
+					ui.on_mode(mode)
+
+
+func start_dive(target: Vector3) -> void:
+	if mode != "galaxy":
+		return
+	saved_focus = focus
+	saved_dist = dist
+	saved_pitch = pitch
+	dive_target = target
+	system.generate(randi())
+	flash_tint = (system.star.tint as Color).lerp(Color.WHITE, 0.5)
+	dive_t = 0.0
+	mode = "diving"
+	ui.on_mode(mode)
+
+
+func leave_system() -> void:
+	if mode == "system":
+		dive_t = 0.0
+		mode = "leaving"
+		ui.on_mode(mode)
+
+
+## Dive somewhere in the disc of the first galaxy.
+func dive_random() -> void:
+	for c in cores:
+		if c.alive and not c.dark:
+			var ang := randf() * TAU
+			start_dive(c.pos + (c.u * cos(ang) + c.v * sin(ang)) * c.rd * randf_range(0.3, 0.75))
+			return
+
+
+## Dive to the spot in a galaxy's disc that's under the mouse.
+func dive_at_cursor() -> void:
+	var m := get_viewport().get_mouse_position()
+	var origin := camera.project_ray_origin(m)
+	var ray := camera.project_ray_normal(m)
+	var best := INF
+	var hit := Vector3.ZERO
+	for c in cores:
+		if not c.alive or c.dark:
+			continue
+		var denom := ray.dot(c.n)
+		if absf(denom) < 1e-4:
+			continue
+		var t := (c.pos - origin).dot(c.n) / denom
+		var pt := origin + ray * t
+		if t > 0.0 and t < best and pt.distance_to(c.pos) < c.rd * 1.15:
+			best = t
+			hit = pt
+	if best < INF:
+		start_dive(hit)
+
+
+func _snap_to_galaxy() -> void:
+	if mode == "galaxy" or system == null:
+		return
+	mode = "galaxy"
+	system.visible = false
+	star_mesh.visible = true
+	flash.color.a = 0.0
+	pitch = saved_pitch
+	ui.on_mode(mode)
 
 
 func _capture() -> void:
@@ -500,10 +633,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			dragging = event.pressed
+			if event.pressed and event.double_click and mode == "galaxy":
+				dive_at_cursor()
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			dist = maxf(1.5, dist * 0.92)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			dist = minf(120.0, dist * 1.08)
+			dist = minf(160.0, dist * 1.08)
 	elif event is InputEventMouseMotion and dragging:
 		yaw -= event.relative.x * 0.006
 		pitch = clampf(pitch + event.relative.y * 0.006, -1.5, 1.5)
@@ -518,7 +653,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_R:
 				load_scenario(scenario)
 			KEY_D:
-				hurl_dwarf()
+				if mode == "galaxy":
+					hurl_dwarf()
+			KEY_V:
+				if mode == "galaxy":
+					dive_random()
+				else:
+					leave_system()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 				load_scenario(SCENARIOS[event.keycode - KEY_1])
 			KEY_H, KEY_ESCAPE:

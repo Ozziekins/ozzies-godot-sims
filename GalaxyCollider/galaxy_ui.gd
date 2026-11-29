@@ -30,6 +30,9 @@ var lore: Label
 var value_labels := {}
 var scenario_buttons := {}
 var pause_button: Button
+var main_panel: PanelContainer
+var sys_panel: PanelContainer
+var sys_text: RichTextLabel
 
 
 func setup(m: Node) -> void:
@@ -53,6 +56,8 @@ func setup(m: Node) -> void:
 	box.set_content_margin_all(14)
 	panel.add_theme_stylebox_override("panel", box)
 	add_child(panel)
+	main_panel = panel
+	_build_system_panel(theme, box)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 5)
@@ -89,6 +94,13 @@ func setup(m: Node) -> void:
 	dwarf.add_theme_font_size_override("font_size", 12)
 	dwarf.pressed.connect(func() -> void: main.hurl_dwarf())
 	grid.add_child(dwarf)
+	var dive := Button.new()
+	dive.text = "V  Dive into a star"
+	dive.focus_mode = Control.FOCUS_NONE
+	dive.tooltip_text = "Fly into the galaxy and visit one star's planets. Or double-click anywhere on a galaxy to dive there."
+	dive.add_theme_font_size_override("font_size", 12)
+	dive.pressed.connect(func() -> void: main.dive_random())
+	grid.add_child(dive)
 	v.add_child(grid)
 
 	lore = _label("", 11, Color(0.8, 0.82, 0.95))
@@ -123,6 +135,53 @@ func setup(m: Node) -> void:
 	stats = _label("", 12, Color(0.9, 0.92, 1.0))
 	v.add_child(stats)
 	v.add_child(_label("drag: look · scroll/pinch: zoom · space · R · H hide · F · M · [ ]", 10, Color(0.6, 0.62, 0.78)))
+
+
+func _build_system_panel(theme: Theme, box: StyleBox) -> void:
+	sys_panel = PanelContainer.new()
+	sys_panel.theme = theme
+	sys_panel.position = Vector2(14, 14)
+	sys_panel.custom_minimum_size = Vector2(320, 0)
+	sys_panel.add_theme_stylebox_override("panel", box)
+	sys_panel.visible = false
+	add_child(sys_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	sys_panel.add_child(v)
+	sys_text = RichTextLabel.new()
+	sys_text.bbcode_enabled = true
+	sys_text.fit_content = true
+	sys_text.scroll_active = false
+	sys_text.custom_minimum_size = Vector2(292, 0)
+	sys_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(sys_text)
+	var note := _label("An imagined system: the galaxy sim doesn't track planets. In the real Milky Way, though, most stars have them. Sizes and distances are squeezed to fit. The orbit timing is real: one Earth year takes 6 seconds at time warp 1.", 10, Color(0.62, 0.65, 0.8))
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(292, 0)
+	v.add_child(note)
+	var row := HBoxContainer.new()
+	var back := Button.new()
+	back.text = "V  Back to the galaxy"
+	back.focus_mode = Control.FOCUS_NONE
+	back.pressed.connect(func() -> void: main.leave_system())
+	row.add_child(back)
+	var again := Button.new()
+	again.text = "Another star"
+	again.focus_mode = Control.FOCUS_NONE
+	again.tooltip_text = "Visit a different star without flying back out."
+	again.pressed.connect(func() -> void:
+		main.system.generate(randi())
+		main.dist = main.system.outer_radius * 1.5 + 4.0
+		sys_text.text = main.system.describe())
+	row.add_child(again)
+	v.add_child(row)
+
+
+func on_mode(mode: String) -> void:
+	main_panel.visible = mode != "system"
+	sys_panel.visible = mode == "system"
+	if mode == "system":
+		sys_text.text = main.system.describe()
 
 
 func _label(text: String, size: int, color: Color) -> Label:

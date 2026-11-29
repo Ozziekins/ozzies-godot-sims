@@ -33,12 +33,26 @@ Units: 1 length = 3.75 kpc (~12,000 light-years), 1 speed = 220 km/s, 1 time = 1
 
 **D** hurls a *dark dwarf*: a starless clump of dark matter (drawn as a violet glow) that stirs up whatever it passes.
 
+## Dive into a star
+Press **V** (or double-click anywhere on a galaxy) and the camera flies in through the stars to
+one star's planetary system. Press **V** again to fly back out.
+
+The system is *imagined*: the galaxy sim doesn't track planets, so one is generated on arrival.
+The rules are real, though:
+- **Star types** appear in realistic proportions: mostly red dwarfs, a few Sun-like stars, rare blue giants.
+- **The green band is the habitable zone**, where water can be liquid. Its distance scales with the square root of the star's brightness.
+- **Rock inside the frost line, giants beyond it**, where ice let planets grow huge.
+- **Kepler's third law** sets every orbit: one Earth year takes 6 seconds, so inner planets whip round and outer ones crawl.
+
+Sizes and distances are squeezed to fit on screen.
+
 ## Controls
 | Input | |
 |---|---|
 | Drag | look around |
 | Scroll / pinch | zoom (the exposure adapts as you pull back) |
 | 1–5 · D | encounters · hurl a dark dwarf |
+| **V** / double-click | dive into a star · fly back out |
 | Sliders | time warp, dark matter, spiral waves, exposure, star size, glow, camera drift (hover for the science) |
 | Stars menu | 260 thousand · 1 million · 4 million |
 | Space / R | pause / restart the encounter |
@@ -57,9 +71,11 @@ Press **3**, **M**, **H**, and let a billion years go by.
 | `main.gd` | galaxy centres (a tiny CPU N-body), encounters, camera, input |
 | `stars.gdshader` | draws each star as a glowing point, coloured by type |
 | `galaxy_ui.gd` | the control panel |
+| `star_system.gd` | the imagined planetary system you find when you dive |
+| `planet.gdshader`, `star_surface.gdshader`, `ring.gdshader` | planets, the star's boiling surface, rings and the habitable-zone band |
 | `core_glow.gdshader`, `backdrop.gdshader`, `vignette.gdshader` | nucleus glow, distant stars, soft black edges |
 
-Screenshots: `Godot --path . --always-on-top --resolution 1280x720 -- --capture=/some/dir --every=600 --frames=3600 --scenario=antennae --set=warp:3,drift:0 [--hud] [--log]`
+Screenshots: `Godot --path . --always-on-top --resolution 1280x720 -- --capture=/some/dir --every=600 --frames=3600 --scenario=antennae --set=warp:3,drift:0 [--hud] [--log] [--dive=FRAME]`
 
 ## What's simplified
 Stars feel the galaxies but not each other, the halos are smooth formulas, and there's no gas
