@@ -123,6 +123,38 @@ const ONSETS := ["b", "bl", "br", "c", "cr", "d", "fl", "g", "gr", "h", "l", "m"
 	"pl", "r", "s", "sn", "sp", "st", "t", "tr", "w"]
 
 
+# Made-up sound-alike words that contain any of these are thrown away, so the
+# pigeons stay family-friendly (it errs on the side of caution).
+const CHEEKY := ["pee", "poo", "wee", "piss", "fart", "bum", "butt", "boob", "nip", "tit",
+	"ass", "arse", "sex", "nud", "porn", "dic", "dik", "cock", "cum", "fuc", "fuk", "shit",
+	"sht", "crap", "twat", "slut", "hoe", "whor", "bitch", "damn", "hell", "rape", "nig",
+	"fag", "spunk", "wank", "knob", "pube", "puss", "turd", "vag", "rect", "anal", "piss"]
+
+
+## Every word from the hand-written lists, which are known to be fine.
+static func _known_words() -> Dictionary:
+	var known := {}
+	var phrases: Array = PRESETS + TAILS + INTENSIFIERS
+	for table in [SWAPS, VERBS, NUMBERS]:
+		for k in table:
+			phrases.append(k)
+			phrases += table[k]
+	for ph in phrases:
+		for x in str(ph).split(" "):
+			known[core(x)] = true
+	return known
+
+
+static func is_cheeky(word: String) -> bool:
+	var w := core(word)
+	if _known_words().has(w):
+		return false
+	for bad in CHEEKY:
+		if w.contains(bad):
+			return true
+	return false
+
+
 ## Words from the added phrases (tails, intensifiers) are left alone by the
 ## sound-alike rule, so additions stay readable.
 static func _phrase_words() -> Array:
@@ -174,7 +206,7 @@ static func mutate(text: String) -> Dictionary:
 	var words := Array(text.strip_edges().split(" ", false))
 	if words.is_empty():
 		return {"text": text, "juice": 0.0}
-	var ops := ["swap", "swap", "swap", "verb", "verb", "number", "caps", "soundalike"]
+	var ops := ["swap", "swap", "swap", "swap", "verb", "verb", "verb", "number", "number", "caps", "caps", "soundalike"]
 	if words.size() < 10:
 		ops += ["intensify", "tail"]
 	if words.size() > 11:
@@ -218,8 +250,9 @@ static func _apply(op: String, words: Array) -> Dictionary:
 			var vi := _indices(w, VERBS)
 			var i: int = vi[randi() % vi.size()] if not vi.is_empty() else 1 + randi() % maxi(1, w.size() - 1)
 			var word: String = INTENSIFIERS[randi() % INTENSIFIERS.size()]
-			if i < w.size() and core(w[i]) == word:
-				return {}
+			for x in w:
+				if core(x) == word:
+					return {}
 			w.insert(i, word)
 			juice = 1.0
 		"tail":
@@ -264,9 +297,10 @@ static func _apply(op: String, words: Array) -> Dictionary:
 			if v == 0 or v >= c.length():
 				return {}
 			var onset: String = ONSETS[randi() % ONSETS.size()]
-			if onset == c.substr(0, v):
+			var made := onset + c.substr(v)
+			if onset == c.substr(0, v) or is_cheeky(made):
 				return {}
-			w[i] = replace_word(w[i], onset + c.substr(v))
+			w[i] = replace_word(w[i], made)
 			juice = 0.3
 		"forget":
 			# pigeon memory is short: a word just... falls out

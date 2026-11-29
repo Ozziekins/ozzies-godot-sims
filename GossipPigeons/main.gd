@@ -181,6 +181,18 @@ func _parse_args() -> void:
 
 
 func _mutate_test() -> void:
+	# check: no cheeky made-up words across thousands of retellings
+	var bad := 0
+	for n in 300:
+		var t2: String = Rumours.PRESETS[n % Rumours.PRESETS.size()]
+		for i in 15:
+			t2 = Rumours.mutate(t2).text
+			for word in t2.split(" "):
+				if Rumours.is_cheeky(word) and not Rumours.is_cheeky(Rumours.PRESETS[n % Rumours.PRESETS.size()]):
+					bad += 1
+					if bad <= 25:
+						print("  flagged: " + word)
+	print("cheeky words in 4500 retellings: %d" % bad)
 	for start in ["Linda bought a boat", "the baker is secretly three raccoons", "Brenda's hat can talk"]:
 		var t: String = start
 		print("\n" + t)
