@@ -6,6 +6,17 @@ true black backgrounds, soft edges and a HUD you can hide.
 
 Each folder is its own Godot project with its own README.
 
+<table>
+<tr>
+<td width="50%"><a href="MoonlitFairyRing/"><img src="MoonlitFairyRing/docs/screenshot.png" alt="Moonlit Fairy Ring"></a></td>
+<td width="50%"><a href="BunnyBoop/"><img src="BunnyBoop/docs/screenshot.png" alt="Bunny Boop"></a></td>
+</tr>
+<tr>
+<td align="center"><b>Moonlit Fairy Ring</b></td>
+<td align="center"><b>Bunny Boop</b></td>
+</tr>
+</table>
+
 | Sim | What happens | The science |
 |---|---|---|
 | [**Moonlit Fairy Ring**](MoonlitFairyRing/) | 800,000 glowing hyphal tips grow fairy rings on the GPU. Mushrooms fruit on the densest ring, moths come to their light, frogs eat the moths. | Physarum chemotaxis, Eden growth, nutrient depletion, phototaxis, Lotka–Volterra |
@@ -26,7 +37,9 @@ Each folder is its own Godot project with its own README.
 ozzies-godot-sims/
 ├── README.md            ← you are here (one row per sim)
 ├── MoonlitFairyRing/    ← a complete Godot project + its own README
+│   └── docs/screenshot.png
 └── BunnyBoop/           ← same
 ```
 
-New sims go in a new top-level folder with their own `README.md`, plus a row in the table above.
+New sims go in a new top-level folder with their own `README.md` and `docs/screenshot.png`
+(`docs/` holds a `.gdignore` so Godot skips it), plus a screenshot cell and a row in the tables above.

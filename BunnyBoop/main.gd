@@ -74,6 +74,13 @@ var hud_box := StyleBoxFlat.new()
 var brightness := 1.0
 var log_mode := false
 var speed := 1
+## Capture mode (for README screenshots):
+##   godot --path . -- --capture=/some/dir --every=600 --frames=6000 [--hud]
+## Hides the HUD unless --hud, ignores input, saves a PNG every N frames, quits.
+var capture_dir := ""
+var capture_every := 600
+var capture_frames := 0
+var capture_hud := false
 
 
 # --------------------------------------------
@@ -173,6 +180,14 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--speed="):
 			speed = maxi(1, a.get_slice("=", 1).to_int())
+		elif a.begins_with("--capture="):
+			capture_dir = a.get_slice("=", 1)
+		elif a.begins_with("--every="):
+			capture_every = maxi(1, a.get_slice("=", 1).to_int())
+		elif a.begins_with("--frames="):
+			capture_frames = a.get_slice("=", 1).to_int()
+		elif a == "--hud":
+			capture_hud = true
 
 	tex_bunny = Sprites.bunny()
 	tex_kitten = Sprites.kitten()
@@ -211,6 +226,8 @@ func _ready() -> void:
 
 	dimmer = CanvasModulate.new()
 	add_child(dimmer)
+	if capture_dir != "":
+		hud.visible = capture_hud
 
 	var sys := SystemFont.new()
 	sys.font_names = PackedStringArray(["Arial Rounded MT Bold", "Avenir Next", "Helvetica Neue"])
@@ -257,6 +274,17 @@ func _physics_process(delta: float) -> void:
 	update_particles(delta)
 	queue_redraw()
 	hud.queue_redraw()
+	if capture_dir != "":
+		_capture()
+
+
+func _capture() -> void:
+	if frame_count > 0 and frame_count % capture_every == 0:
+		var path := capture_dir.path_join("cap_%05d.png" % frame_count)
+		get_viewport().get_texture().get_image().save_png(path)
+		print("saved %s  bunnies=%d kittens=%d" % [path, prey.size(), predators.size()])
+	if capture_frames > 0 and frame_count >= capture_frames:
+		get_tree().quit()
 
 
 func step() -> void:
@@ -535,7 +563,7 @@ func _draw_hud() -> void:
 #  Interaction
 # --------------------------------------------
 func _unhandled_input(event: InputEvent) -> void:
-	if log_mode:
+	if log_mode or capture_dir != "":
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var m := get_global_mouse_position()

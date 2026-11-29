@@ -4,6 +4,8 @@ A live mycelium ecosystem in Godot 4.7, designed to be projected onto a wall at 
 800,000 glowing hyphal tips run on the GPU. Fairy rings form on their own: nothing
 draws a circle, it comes from the rules below.
 
+![A glowing mint fairy ring with spotted toadstools, moths, and frogs mid tongue-strike](docs/screenshot.png)
+
 ## Run it
 1. Open **Godot** (in Applications) → **Import** → choose this folder's `project.godot`.
 2. Press **F5** (or the ▶ Play button, top right).
