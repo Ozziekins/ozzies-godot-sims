@@ -1,4 +1,4 @@
-# Ozzie's Godot Sims 🌙🍄🐰
+# Ozzie's Godot Sims 🌙🍄🐰🌸
 
 Little living worlds made in [Godot 4](https://godotengine.org). They're cute, a bit witchy and secretly
 full of real science. Every sim is built to be **projected onto a wall at night**, so they use
@@ -8,12 +8,14 @@ Each folder is its own Godot project with its own README.
 
 <table>
 <tr>
-<td width="50%"><a href="MoonlitFairyRing/"><img src="MoonlitFairyRing/docs/screenshot.png" alt="Moonlit Fairy Ring"></a></td>
-<td width="50%"><a href="BunnyBoop/"><img src="BunnyBoop/docs/screenshot.png" alt="Bunny Boop"></a></td>
+<td width="33%"><a href="MoonlitFairyRing/"><img src="MoonlitFairyRing/docs/screenshot.png" alt="Moonlit Fairy Ring"></a></td>
+<td width="33%"><a href="BunnyBoop/"><img src="BunnyBoop/docs/screenshot.png" alt="Bunny Boop"></a></td>
+<td width="33%"><a href="FamiliarGarden/"><img src="FamiliarGarden/docs/screenshot.png" alt="Familiar Garden"></a></td>
 </tr>
 <tr>
 <td align="center"><b>Moonlit Fairy Ring</b></td>
 <td align="center"><b>Bunny Boop</b></td>
+<td align="center"><b>Familiar Garden</b></td>
 </tr>
 </table>
 
@@ -21,6 +23,7 @@ Each folder is its own Godot project with its own README.
 |---|---|---|
 | [**Moonlit Fairy Ring**](MoonlitFairyRing/) | 800,000 glowing hyphal tips grow fairy rings on the GPU. Mushrooms fruit on the densest ring, moths come to their light, frogs eat the moths. | Physarum chemotaxis, Eden growth, nutrient depletion, phototaxis, Lotka–Volterra |
 | [**Bunny Boop**](BunnyBoop/) | Pastel bunnies nibble glowing clover hearts, and kittens in bows chase them and *boop* them away in a puff of hearts. | Steering behaviours (seek / flee / wander), predator–prey population cycles |
+| [**Familiar Garden**](FamiliarGarden/) | Glowing flowers with real DNA evolve to please bees, moths and hummingbirds. Breed a silver moonflower. | Diploid genetics, meiosis, Mendelian recessives, Hardy–Weinberg, pollination syndromes, natural selection |
 
 ## Run one
 1. Install **Godot 4.7+** (standard version, not .NET).
@@ -38,7 +41,8 @@ ozzies-godot-sims/
 ├── README.md            ← you are here (one row per sim)
 ├── MoonlitFairyRing/    ← a complete Godot project + its own README
 │   └── docs/screenshot.png
-└── BunnyBoop/           ← same
+├── BunnyBoop/           ← same
+└── FamiliarGarden/      ← same
 ```
 
 New sims go in a new top-level folder with their own `README.md` and `docs/screenshot.png`
