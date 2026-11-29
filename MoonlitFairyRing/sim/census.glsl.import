@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://0mhlavno5eoi"
+path="res://.godot/imported/census.glsl-954e5a72189be14a8be126fd219504c1.res"
+
+[deps]
+
+source_file="res://sim/census.glsl"
+dest_files=["res://.godot/imported/census.glsl-954e5a72189be14a8be126fd219504c1.res"]
+
+[params]
+

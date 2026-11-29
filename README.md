@@ -1,0 +1,32 @@
+# Ozzie's Godot Sims 🌙🍄🐰
+
+Little living worlds made in [Godot 4](https://godotengine.org). They're cute, a bit witchy and secretly
+full of real science. Every sim is built to be **projected onto a wall at night**, so they use
+true black backgrounds, soft edges and a HUD you can hide.
+
+Each folder is its own Godot project with its own README.
+
+| Sim | What happens | The science |
+|---|---|---|
+| [**Moonlit Fairy Ring**](MoonlitFairyRing/) | 800,000 glowing hyphal tips grow fairy rings on the GPU. Mushrooms fruit on the densest ring, moths come to their light, frogs eat the moths. | Physarum chemotaxis, Eden growth, nutrient depletion, phototaxis, Lotka–Volterra |
+| [**Bunny Boop**](BunnyBoop/) | Pastel bunnies nibble glowing clover hearts, and kittens in bows chase them and *boop* them away in a puff of hearts. | Steering behaviours (seek / flee / wander), predator–prey population cycles |
+
+## Run one
+1. Install **Godot 4.7+** (standard version, not .NET).
+2. Godot → **Import** → pick the sim's `project.godot`.
+3. Press **F5**.
+
+### Projector tips (all sims)
+- Connect the projector as an **extended** display.
+- Press **M** to move the sim onto it, then **H** to hide the HUD and cursor.
+- Black in the sim means *no light*, so the glow looks painted on the wall.
+
+## Repo layout
+```
+ozzies-godot-sims/
+├── README.md            ← you are here (one row per sim)
+├── MoonlitFairyRing/    ← a complete Godot project + its own README
+└── BunnyBoop/           ← same
+```
+
+New sims go in a new top-level folder with their own `README.md`, plus a row in the table above.

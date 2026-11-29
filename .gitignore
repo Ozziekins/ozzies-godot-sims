@@ -1,0 +1,6 @@
+# Godot 4 cache (rebuilt on import)
+.godot/
+
+# macOS
+.DS_Store
+Icon?

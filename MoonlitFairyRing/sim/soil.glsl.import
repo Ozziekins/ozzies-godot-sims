@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://b3d8liu4isdc1"
+path="res://.godot/imported/soil.glsl-1c8a7c5cd9111121b334fd2752da6955.res"
+
+[deps]
+
+source_file="res://sim/soil.glsl"
+dest_files=["res://.godot/imported/soil.glsl-1c8a7c5cd9111121b334fd2752da6955.res"]
+
+[params]
+
