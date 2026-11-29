@@ -1,4 +1,4 @@
-# Ozzie's Godot Sims 🌙🍄🐰🌸🐦
+# Ozzie's Godot Sims 🌙🍄🐰🌸🐦🌌
 
 Little living worlds made in [Godot 4](https://godotengine.org). They're cute, a bit witchy and secretly
 full of real science. Every sim is built to be **projected onto a wall at night**, so they use
@@ -23,6 +23,14 @@ Each folder is its own Godot project with its own README.
 <td align="center"><b>Familiar Garden</b></td>
 <td align="center"><b>Gossip Pigeons</b></td>
 </tr>
+<tr>
+<td width="50%"><a href="GalaxyCollider/"><img src="GalaxyCollider/docs/screenshot.png" alt="Galaxy Collider"></a></td>
+<td width="50%"></td>
+</tr>
+<tr>
+<td align="center"><b>Galaxy Collider</b></td>
+<td></td>
+</tr>
 </table>
 
 | Sim | What happens | The science |
@@ -31,6 +39,7 @@ Each folder is its own Godot project with its own README.
 | [**Bunny Boop**](BunnyBoop/) | Pastel bunnies nibble glowing clover hearts, and kittens in bows chase them and *boop* them away in a puff of hearts. | Steering behaviours (seek / flee / wander), predator–prey population cycles |
 | [**Familiar Garden**](FamiliarGarden/) | Glowing flowers with real DNA evolve to please bees, moths and hummingbirds. Breed a silver moonflower. | Diploid genetics, meiosis, Mendelian recessives, Hardy–Weinberg, pollination syndromes, natural selection |
 | [**Gossip Pigeons**](GossipPigeons/) | Pigeons pass rumours along telephone wires, and every retelling gets it a bit more wrong. "Linda bought a boat" becomes "LINDSAY secretly divorced SEVEN goat". | Daley–Kendall rumour model, telephone-game mutation, selection for drama (cultural evolution) |
+| [**Galaxy Collider**](GalaxyCollider/) | A million stars in 3D. Spiral galaxies turn, collide, throw out tidal tails and merge over a billion years. Turn off the dark matter and watch one fly apart. | Restricted N-body (Toomre & Toomre), dark-matter halos and flat rotation curves, spiral density waves, tides, dynamical friction |
 
 ## Run one
 1. Install **Godot 4.7+** (standard version, not .NET).
@@ -50,7 +59,8 @@ ozzies-godot-sims/
 │   └── docs/screenshot.png
 ├── BunnyBoop/           ← same
 ├── FamiliarGarden/      ← same
-└── GossipPigeons/       ← same
+├── GossipPigeons/       ← same
+└── GalaxyCollider/      ← same
 ```
 
 New sims go in a new top-level folder with their own `README.md` and `docs/screenshot.png`

@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dctceks88c18x"
+path="res://.godot/imported/stars.glsl-91ff47f5b74de81b9df615567d64b0a0.res"
+
+[deps]
+
+source_file="res://stars.glsl"
+dest_files=["res://.godot/imported/stars.glsl-91ff47f5b74de81b9df615567d64b0a0.res"]
+
+[params]
+
