@@ -1,4 +1,4 @@
-# Ozzie's Godot Sims 🌙🍄🐰🌸🐦🌌
+# Ozzie's Godot Sims 🌙🍄🐰🌸🐦🌌🪐
 
 Little living worlds made in [Godot 4](https://godotengine.org). They're cute, a bit witchy and secretly
 full of real science. Every sim is built to be **projected onto a wall at night**, so they use
@@ -25,11 +25,11 @@ Each folder is its own Godot project with its own README.
 </tr>
 <tr>
 <td width="50%"><a href="GalaxyCollider/"><img src="GalaxyCollider/docs/screenshot.png" alt="Galaxy Collider"></a></td>
-<td width="50%"></td>
+<td width="50%"><a href="SolarNursery/"><img src="SolarNursery/docs/screenshot.png" alt="Solar System Nursery"></a></td>
 </tr>
 <tr>
 <td align="center"><b>Galaxy Collider</b></td>
-<td></td>
+<td align="center"><b>Solar System Nursery</b></td>
 </tr>
 </table>
 
@@ -39,7 +39,8 @@ Each folder is its own Godot project with its own README.
 | [**Bunny Boop**](BunnyBoop/) | Pastel bunnies nibble glowing clover hearts, and kittens in bows chase them and *boop* them away in a puff of hearts. | Steering behaviours (seek / flee / wander), predator–prey population cycles |
 | [**Familiar Garden**](FamiliarGarden/) | Glowing flowers with real DNA evolve to please bees, moths and hummingbirds. Breed a silver moonflower. | Diploid genetics, meiosis, Mendelian recessives, Hardy–Weinberg, pollination syndromes, natural selection |
 | [**Gossip Pigeons**](GossipPigeons/) | Pigeons pass rumours along telephone wires, and every retelling gets it a bit more wrong. "Linda bought a boat" becomes "LINDSAY secretly divorced SEVEN goat". | Daley–Kendall rumour model, telephone-game mutation, selection for drama (cultural evolution) |
-| [**Galaxy Collider**](GalaxyCollider/) | A million stars in 3D. Spiral galaxies turn, collide, throw out tidal tails and merge over a billion years. Turn off the dark matter and watch one fly apart. | Restricted N-body (Toomre & Toomre), dark-matter halos and flat rotation curves, spiral density waves, tides, dynamical friction |
+| [**Galaxy Collider**](GalaxyCollider/) | A million stars in 3D. Spiral galaxies turn, collide, throw out tidal tails and merge over a billion years. Turn off the dark matter and watch one fly apart, or dive into a star to visit its planets. | Restricted N-body (Toomre & Toomre), dark-matter halos and flat rotation curves, spiral density waves, tides, dynamical friction |
+| [**Solar System Nursery**](SolarNursery/) | A million dust grains circle a young star, pile into glowing rings and collapse into planets that carve dark gaps. Rocky worlds form inside, giants beyond the frost line. | Radial drift, pressure traps, streaming instability, pebble and core accretion, the frost line, gap opening |
 
 ## Run one
 1. Install **Godot 4.7+** (standard version, not .NET).
@@ -60,7 +61,8 @@ ozzies-godot-sims/
 ├── BunnyBoop/           ← same
 ├── FamiliarGarden/      ← same
 ├── GossipPigeons/       ← same
-└── GalaxyCollider/      ← same
+├── GalaxyCollider/      ← same
+└── SolarNursery/        ← same
 ```
 
 New sims go in a new top-level folder with their own `README.md` and `docs/screenshot.png`

@@ -578,7 +578,7 @@ func dive_random() -> void:
 
 ## Dive to the spot in a galaxy's disc that's under the mouse.
 func dive_at_cursor() -> void:
-	var m := get_viewport().get_mouse_position()
+	var m := get_viewport().get_stretch_transform() * get_viewport().get_mouse_position()
 	var origin := camera.project_ray_origin(m)
 	var ray := camera.project_ray_normal(m)
 	var best := INF
