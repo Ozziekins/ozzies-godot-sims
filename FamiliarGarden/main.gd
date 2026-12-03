@@ -4,8 +4,8 @@
 # ============================================
 extends Node2D
 
-const W := 1280
-const H := 720
+var W := 1280                   # the garden's size (the reel makes it a tall 720x1280)
+var H := 720
 const MAX_FLOWERS := 260
 const START_FLOWERS := 140
 const MIN_SPACING := 40.0
@@ -202,6 +202,8 @@ func _parse_args() -> void:
 				log_mode = true
 			"--reel":
 				reel_mode = true
+				W = 720
+				H = 1280
 			"--reel-seed":
 				reel_seed = val.to_int()
 			"--set":

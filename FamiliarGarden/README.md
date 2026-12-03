@@ -44,14 +44,14 @@ Then try to breed a **moonflower**.
 | **[ ]** | dim / brighten |
 
 ## Reel mode 🎬
-`-- --reel` plays a scripted 1:39 reel of the garden: the camera zooms to whatever the
+`-- --reel` plays a scripted 1:39 **vertical** reel (9:16, 1080×1920) of the garden, grown in a tall 720×1280 bed: the camera zooms to whatever the
 voice-over is talking about, a pink marker circles it, captions run along the bottom, stickers
 pop in with little sound effects, and time fast-forwards through natural selection and gene flow.
 The voice-over lines live in `reel/reel.gd` (`LINES`), and the captions double as a teleprompter.
 
-Record it at 1080p and turn it into an .mp4 (macOS; no ffmpeg needed):
+Record it and turn it into an .mp4 (macOS; no ffmpeg needed):
 ```
-Godot --path . --always-on-top --resolution 1920x1080 --fixed-fps 30 -- --reel --reel-frames=/tmp/reel
+Godot --path . --always-on-top --resolution 540x960 --fixed-fps 30 -- --reel --reel-frames=/tmp/reel
 python3 reel/tools/mix_track.py /tmp/reel/sounds.json reel/sfx 99 /tmp/reel.wav
 swiftc -swift-version 5 -O reel/tools/encode.swift -o /tmp/encode
 /tmp/encode /tmp/reel 30 /tmp/reel.wav reel.mp4

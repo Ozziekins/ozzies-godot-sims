@@ -1,10 +1,10 @@
 # ============================================
-#  Reel mode: a scripted, recorded reel of the garden (about 75 seconds).
+#  Reel mode: a scripted, recorded vertical reel of the garden (1:39, 9:16).
 #
-#  Record it frame-perfectly with Godot's Movie Maker:
-#    Godot --path . --resolution 1920x1080 --write-movie <dir>/frame.png \
-#          --fixed-fps 30 -- --reel
-#  then turn the frames into an .mp4 with reel/tools/encode.swift.
+#  The garden becomes a tall 720x1280 bed, laid out for a phone, and renders
+#  at exactly 1080x1920. Record it with:
+#    Godot --path . --resolution 540x960 --fixed-fps 30 -- --reel --reel-frames=DIR
+#  then mix the sound log and encode with reel/tools (see the README).
 #
 #  The camera, time warp, squiggly circles, captions, stickers and sound
 #  effects all follow the voice-over script in LINES. The voice itself is
@@ -21,7 +21,11 @@ const BUTTER := Color(1.0, 0.94, 0.72)
 const MINT := Color(0.8, 0.98, 0.9)
 const SILVER := Color(0.88, 0.92, 1.0)
 const VO_START := 0.4
-const CENTER := Vector2(640, 360)
+const VW := 720.0                # the reel's layout size (a phone screen)
+const VH := 1280.0
+const RS := 1.5                  # rendered at 1.5x: 1080x1920
+const CENTER := Vector2(360, 640)
+const TOP := 150.0               # keep clear of Instagram's top bar
 
 # Caption text (*words* = highlighted), seconds the line takes to say, pause after.
 const LINES := [
@@ -149,11 +153,16 @@ func setup(m: Node2D) -> void:
 	for i in 2400:
 		main.step(1.0 / 60.0)
 	main.particles.clear()
-	var size := DisplayServer.window_get_size()
-	print("REEL window ", size, " viewport ", get_viewport().get_texture().get_size())
+	var win := get_window()
+	win.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	win.content_scale_size = Vector2i(int(VW * RS), int(VH * RS))
+	main.ui.scale = Vector2(RS, RS)
+	main.ui.panel.position = Vector2(14, TOP)
 
 	layer = CanvasLayer.new()
 	layer.layer = 20
+	layer.scale = Vector2(RS, RS)
 	add_child(layer)
 	hud = Node2D.new()
 	hud.draw.connect(_draw_hud)
@@ -211,11 +220,10 @@ func _build_timeline() -> void:
 		var words: Array = []
 		var hl := false
 		for w in (line[0] as String).split(" "):
+			var stars := w.count("*")
 			var on := hl or w.begins_with("*")
-			if w.begins_with("*"):
-				hl = true
-			if w.ends_with("*") or w.ends_with("*.") or w.ends_with("*,"):
-				hl = false
+			if stars == 1:
+				hl = w.begins_with("*")   # an opening star starts a highlight, a closing one ends it
 			words.append([w.replace("*", ""), on])
 		var groups: Array = []
 		var cur: Array = []
@@ -224,11 +232,11 @@ func _build_timeline() -> void:
 			var wtxt: String = words[i][0]
 			var left := words.size() - i - 1
 			var punct := wtxt.ends_with(".") or wtxt.ends_with(",") or wtxt.ends_with(":")
-			if left > 1 and (cur.size() >= 6 or (cur.size() >= 2 and punct)):
+			if left > 1 and (cur.size() >= 5 or (cur.size() >= 2 and punct)):
 				groups.append(cur)
 				cur = []
 		if not cur.is_empty():
-			if cur.size() == 1 and not groups.is_empty() and groups[-1].size() < 6:
+			if cur.size() == 1 and not groups.is_empty() and groups[-1].size() < 5:
 				groups[-1].append_array(cur)
 			else:
 				groups.append(cur)
@@ -277,11 +285,11 @@ func _build_cues() -> void:
 		cam_pos = hero.pos + Vector2(40, 0)
 		cam_z = 2.3
 		cam_go(hero, 2.6, L(2) - 0.1, Vector2(40, 0)))
-	at(L(1, 1.6), func() -> void: sticker("🧬", Vector2(1010, 200), L(2, 1.0), {"size": 74, "rot": 0.14}))
+	at(L(1, 1.6), func() -> void: sticker("🧬", Vector2(560, 330), L(2, 1.0), {"size": 74, "rot": 0.14}))
 	at(L(2, 0.0), func() -> void:
 		play("whoosh")
 		cam_go(CENTER, 1.0, 1.2))
-	at(L(2, 1.3), func() -> void: sticker("the bugs run the dating app 💅", Vector2(930, 150), L(3, 0.3), {"pill": true, "fill": BLUSH, "rot": 0.05}))
+	at(L(2, 1.3), func() -> void: sticker("the bugs run the dating app 💅", Vector2(360, 260), L(3, 0.3), {"pill": true, "fill": BLUSH, "rot": 0.05}))
 
 	# 2 · the genome card
 	at(L(3, 0.0), func() -> void:
@@ -297,7 +305,7 @@ func _build_cues() -> void:
 		main.selected = null
 		play("whoosh")
 		cam_go(CENTER, 1.15, 0.9))
-	at(L(5, 1.4), func() -> void: sticker("🔬 scientifically picky", Vector2(640, 118), L(6, 0.4), {"pill": true, "fill": BUTTER, "rot": -0.04}))
+	at(L(5, 1.4), func() -> void: sticker("🔬 scientifically picky", Vector2(360, 250), L(6, 0.4), {"pill": true, "fill": BUTTER, "rot": -0.04}))
 	at(L(5, 0.5), func() -> void:
 		bee = _pick_and_send("bee", 0.0)
 		holds.append([bee, bee.target, L(7)]))
@@ -309,27 +317,27 @@ func _build_cues() -> void:
 		holds.append([moth, moth.target, L(9)]))
 	at(L(6, 0.0), func() -> void:
 		cam_go(bee, 3.0, 0.9))
-	at(L(6, 0.8), func() -> void: sticker("🐝", Vector2(905, 215), L(7, 0.05), {"size": 70, "rot": 0.12}))
+	at(L(6, 0.8), func() -> void: sticker("🐝", Vector2(560, 420), L(7, 0.05), {"size": 70, "rot": 0.12}))
 	at(L(6, 1.0), func() -> void: squiggle(_familiar_rect(bee), 3.6, 6.0))
-	at(L(6, 2.6), func() -> void: sticker("sees UV 👀", Vector2(380, 205), L(7, 0.05), {"pill": true, "fill": LILAC, "rot": -0.07}))
+	at(L(6, 2.6), func() -> void: sticker("sees UV 👀", Vector2(200, 440), L(7, 0.05), {"pill": true, "fill": LILAC, "rot": -0.07}))
 	at(L(7, 0.0), func() -> void:
 		play("whoosh", -6.0)
 		cam_go(hum.target if hum.target != null else hum, 2.7, 0.8))
 	at(L(7, 1.1), func() -> void: squiggle(_familiar_rect(hum), 2.0, 6.0))
-	at(L(7, 1.2), func() -> void: sticker("sugar rush 🍭", Vector2(900, 215), L(8, 0.05), {"pill": true, "fill": BLUSH, "rot": 0.06}))
+	at(L(7, 1.2), func() -> void: sticker("sugar rush 🍭", Vector2(500, 430), L(8, 0.05), {"pill": true, "fill": BLUSH, "rot": 0.06}))
 	at(L(8, 0.0), func() -> void:
 		play("whoosh", -6.0)
 		cam_go(moth.target if moth.target != null else moth, 2.7, 0.8))
 	at(L(8, 1.2), func() -> void: squiggle(_familiar_rect(moth), 2.8, 6.0))
-	at(L(8, 0.9), func() -> void: sticker("🌙", Vector2(380, 200), L(9, 0.05), {"size": 66, "rot": -0.15}))
-	at(L(8, 2.6), func() -> void: sticker("night-shift energy ✨", Vector2(890, 215), L(9, 0.05), {"pill": true, "fill": SILVER, "rot": 0.05}))
+	at(L(8, 0.9), func() -> void: sticker("🌙", Vector2(170, 430), L(9, 0.05), {"size": 66, "rot": -0.15}))
+	at(L(8, 2.6), func() -> void: sticker("night-shift energy ✨", Vector2(470, 440), L(9, 0.05), {"pill": true, "fill": SILVER, "rot": 0.05}))
 
 	# 4 · the moon gene, Mendel style
 	at(L(9, 0.0), func() -> void:
 		_pick_carriers()
 		play("whoosh")
 		cam_fit(_cross_frame(false), 1.1, 2.3))
-	at(L(9, 1.3), func() -> void: sticker("🌕 the moon gene", Vector2(640, 112), L(10, 0.5), {"pill": true, "fill": SILVER, "rot": -0.03, "size": 24}))
+	at(L(9, 1.3), func() -> void: sticker("🌕 the moon gene", Vector2(360, 250), L(10, 0.5), {"pill": true, "fill": SILVER, "rot": -0.03, "size": 24}))
 	at(L(10, 0.15), func() -> void:
 		main.selected = carrier_a
 		play("pop")
@@ -349,8 +357,8 @@ func _build_cues() -> void:
 		cam_go(moon_baby, 2.8, 0.9))
 	at(L(12, 0.3), func() -> void: squiggle(_flower_rect(moon_baby), 2.6, 6.0))
 	at(L(12, 0.7), func() -> void: sticker("1 in 4 ✨", func() -> Vector2: return to_screen(moon_baby.pos) + Vector2(0, 34.0 * cam_z + 34.0), L(13, 0.8), {"pill": true, "fill": SILVER, "rot": 0.08, "size": 22}))
-	at(L(13, 0.3), func() -> void: sticker("Mendel, 1866: peas 🫛", Vector2(330, 128), L(14, 0.1), {"pill": true, "fill": MINT, "rot": -0.06}))
-	at(L(13, 3.0), func() -> void: sticker("me: glowing flowers 🌙", Vector2(950, 128), L(14, 0.1), {"pill": true, "fill": BLUSH, "rot": 0.05}))
+	at(L(13, 0.3), func() -> void: sticker("Mendel, 1866: peas 🌱", Vector2(270, 250), L(14, 0.1), {"pill": true, "fill": MINT, "rot": -0.06}))
+	at(L(13, 3.0), func() -> void: sticker("me: glowing flowers 🌙", Vector2(440, 330), L(14, 0.1), {"pill": true, "fill": BLUSH, "rot": 0.05}))
 
 	# 5 · thirty moths, then natural selection on fast forward
 	at(L(14, 0.0), func() -> void:
@@ -366,7 +374,7 @@ func _build_cues() -> void:
 		slide("bee", 0.0, 0.5)
 		slide("hummingbird", 0.0, 0.5)
 		slide("wild", 0.0, 0.5))
-	at(L(14, 3.1), func() -> void: sticker("bye bees 👋", Vector2(500, 150), L(15, 0.4), {"pill": true, "fill": BUTTER, "rot": -0.06}))
+	at(L(14, 3.1), func() -> void: sticker("bye bees 👋", Vector2(520, 330), L(15, 0.4), {"pill": true, "fill": BUTTER, "rot": -0.06}))
 	at(L(15, 0.0), func() -> void:
 		main.ui.visible = false
 		main.announce = false
@@ -375,8 +383,8 @@ func _build_cues() -> void:
 		main.particles.clear()
 		play("ffwd")
 		warp_go(60.0, 1.2))
-	at(L(16, 1.0), func() -> void: sticker("it's giving silver 🪩", Vector2(640, 120), L(17, 0.15), {"pill": true, "fill": SILVER, "rot": 0.04}))
-	at(L(17, 0.2), func() -> void: sticker("natural selection 🧬", Vector2(640, 122), L(18, 0.2), {"pill": true, "fill": BLUSH, "rot": -0.03, "size": 28}))
+	at(L(16, 1.0), func() -> void: sticker("it's giving silver 🪩", Vector2(360, 300), L(17, 0.15), {"pill": true, "fill": SILVER, "rot": 0.04}))
+	at(L(17, 0.2), func() -> void: sticker("natural selection 🧬", Vector2(360, 300), L(18, 0.2), {"pill": true, "fill": BLUSH, "rot": -0.03, "size": 28}))
 	at(L(17, 0.35), func() -> void: play("ding"))
 	at(L(17, 0.6), func() -> void: squiggle(func() -> Rect2: return _meter_rect(), 2.0, 6.0))
 	at(L(17, 2.2), func() -> void:
@@ -390,20 +398,21 @@ func _build_cues() -> void:
 		meter_on = false
 		main.ui.visible = true
 		play("whoosh", -4.0)
-		ui_zoom(_chart_area(), 2.15, 0.9))
+		var area := _chart_area()
+		ui_zoom(area, minf(2.15, (VW - 20.0) / area.size.x), 0.9))
 	at(L(19, 0.9), func() -> void: squiggle(_moon_line_rect(), 3.4, 4.0))
 	at(L(19, 2.6), func() -> void: sticker("📈", func() -> Vector2: return _ui_point(_moon_line_rect().call().end) + Vector2(30, -20), L(20, 0.2), {"size": 56, "rot": 0.12}))
 	at(L(20, 0.15), func() -> void: squiggle(_chart_rect(Rect2(58, 86, 36, 16)), 2.4, 4.0))
-	at(L(20, 2.4), func() -> void: sticker("✨ shopping list", Vector2(990, 150), L(21, 0.2), {"pill": true, "fill": BUTTER, "rot": 0.05}))
+	at(L(20, 2.4), func() -> void: sticker("✨ shopping list", Vector2(360, 215), L(21, 0.2), {"pill": true, "fill": BUTTER, "rot": 0.05}))
 	at(L(21, 0.6), func() -> void: squiggle(_chart_rect(Rect2(0, 18, -1, 52)), 3.6, 4.0))
-	at(L(21, 2.9), func() -> void: sticker("no pigment 🤍", Vector2(990, 150), L(22, 0.2), {"pill": true, "fill": SILVER, "rot": -0.05}))
+	at(L(21, 2.9), func() -> void: sticker("no pigment 🤍", Vector2(360, 215), L(22, 0.2), {"pill": true, "fill": SILVER, "rot": -0.05}))
 	at(L(22, 0.0), func() -> void: ui_zoom(Rect2(), 1.0, 0.8))
 	at(L(22, 1.0), func() -> void:
 		ff_on = true
 		slide("wild", 30.0, 0.8)
 		squiggle(_ui_row("wild"), 1.8, 2.0)
 		warp_go(12.0, 0.8))
-	at(L(22, 3.4), func() -> void: sticker("gene flow 🌬️", Vector2(640, 122), L(23, 0.5), {"pill": true, "fill": MINT, "rot": 0.04, "size": 24}))
+	at(L(22, 3.4), func() -> void: sticker("gene flow 🌬️", Vector2(520, 330), L(23, 0.5), {"pill": true, "fill": MINT, "rot": 0.04, "size": 24}))
 	at(L(22, 4.6), func() -> void: warp_go(1.0, 0.6))
 	at(L(22, 5.2), func() -> void: ff_on = false)
 
@@ -414,8 +423,8 @@ func _build_cues() -> void:
 	at(L(23, 3.8), func() -> void:
 		title_t0 = t
 		play("sparkle"))
-	at(L(23, 4.3), func() -> void: sticker("🌸", Vector2(640.0 - 330.0, 300), end_time + 1.0, {"size": 54, "rot": -0.2}))
-	at(L(23, 4.6), func() -> void: sticker("🌙", Vector2(640.0 + 330.0, 292), end_time + 1.0, {"size": 54, "rot": 0.2}))
+	at(L(23, 4.3), func() -> void: sticker("🌸", Vector2(170, 490), end_time + 1.0, {"size": 54, "rot": -0.2}))
+	at(L(23, 4.6), func() -> void: sticker("🌙", Vector2(550, 484), end_time + 1.0, {"size": 54, "rot": 0.2}))
 
 	cues.sort_custom(func(a, b) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 
@@ -429,9 +438,9 @@ func _pick_hero():
 	for f in main.flowers:
 		if not f.is_open() or f.g.moon or f.g.sat < 0.6:
 			continue
-		if f.pos.x < 250 or f.pos.x > 640 or f.pos.y < 200 or f.pos.y > 520:
+		if f.pos.x < 90 or f.pos.x > 330 or f.pos.y < 380 or f.pos.y > 900:
 			continue
-		var s: float = f.g.sat + f.g.glow + 0.5 * f.g.size - f.pos.distance_to(Vector2(440, 360)) / 600.0
+		var s: float = f.g.sat + f.g.glow + 0.5 * f.g.size - f.pos.distance_to(Vector2(220, 640)) / 600.0
 		if s > best_s:
 			best_s = s
 			best = f
@@ -452,7 +461,7 @@ func _pick_familiar(kind: String):
 			s += 2.0 * main.preference(kind, p.target.g)
 			if p.hover > 0.0:
 				s += 0.6
-		if p.pos.x < 120 or p.pos.x > 1160 or p.pos.y < 100 or p.pos.y > 620:
+		if p.pos.x < 100 or p.pos.x > VW - 100 or p.pos.y < 150 or p.pos.y > VH - 150:
 			s -= 2.0
 		if s > best_s:
 			best_s = s
@@ -501,14 +510,14 @@ func _pick_and_send(kind: String, max_d: float):
 		if p.kind != kind or p.leaving:
 			continue
 		var strict := max_d > 0.0
-		if strict and (p.pos.x < 140 or p.pos.x > 1140 or p.pos.y < 110 or p.pos.y > 610):
+		if strict and (p.pos.x < 100 or p.pos.x > VW - 100 or p.pos.y < 150 or p.pos.y > VH - 150):
 			continue
 		for f in main.flowers:
 			if not f.is_open():
 				continue
 			if strict and (f.age > f.life * 0.7 or (taken.has(f) and p.target != f)):
 				continue
-			if not strict and (f.pos.x < 90 or f.pos.x > 1190 or f.pos.y < 70 or f.pos.y > 650):
+			if not strict and (f.pos.x < 70 or f.pos.x > VW - 70 or f.pos.y < 120 or f.pos.y > VH - 120):
 				continue
 			if not _textbook(kind, f.g):
 				continue
@@ -556,7 +565,7 @@ func _pick_carriers() -> void:
 			if d < 60.0 or d > 170.0 or b.pos.x <= a.pos.x:
 				continue
 			var mid: Vector2 = (a.pos + b.pos) / 2.0
-			var s := -mid.distance_to(Vector2(560, 330)) / 300.0 - absf(d - 110.0) / 100.0
+			var s := -mid.distance_to(Vector2(300, 600)) / 300.0 - absf(d - 110.0) / 100.0 - absf(b.pos.y - a.pos.y) / 200.0
 			if s > best_s:
 				best_s = s
 				carrier_a = a
@@ -565,11 +574,11 @@ func _pick_carriers() -> void:
 		f.life = maxf(f.life, f.age + 45.0)
 	# where the babies will grow: a little row under (or over) the pair
 	var mid: Vector2 = (carrier_a.pos + carrier_b.pos) / 2.0
-	var dy := 82.0 if mid.y < 520.0 else -82.0
+	var dy := 82.0 if mid.y < VH - 220.0 else -82.0
 	var lowest: float = maxf(carrier_a.pos.y, carrier_b.pos.y) if dy > 0.0 else minf(carrier_a.pos.y, carrier_b.pos.y)
 	seed_spots.clear()
 	for i in 4:
-		var x := clampf(mid.x + (i - 1.5) * 50.0, 60.0, 1220.0)
+		var x := clampf(mid.x + (i - 1.5) * 50.0, 60.0, VW - 60.0)
 		seed_spots.append(Vector2(x, lowest + dy + (6.0 if i in [1, 2] else 0.0) * signf(dy)))
 
 
@@ -584,7 +593,7 @@ func _silver_spot() -> Vector2:
 		for g in main.flowers:
 			if g.g.moon and g.pos.distance_squared_to(f.pos) < 160.0 * 160.0:
 				n += 1
-		var central: bool = f.pos.x > 380 and f.pos.x < 900 and f.pos.y > 220 and f.pos.y < 500
+		var central: bool = f.pos.x > 160 and f.pos.x < 560 and f.pos.y > 350 and f.pos.y < 900
 		if central and n > best_n:
 			best_n = n
 			best = f.pos
@@ -729,7 +738,7 @@ func cam_go(target: Variant, zoom: float, dur: float, offset := Vector2.ZERO) ->
 
 
 func cam_fit(rect: Rect2, dur: float, max_zoom: float) -> void:
-	var z := clampf(minf(1280.0 / rect.size.x, 720.0 / rect.size.y) * 0.86, 1.0, max_zoom)
+	var z := clampf(minf(VW / rect.size.x, VH / rect.size.y) * 0.86, 1.0, max_zoom)
 	cam_go(rect.get_center(), z, dur)
 
 
@@ -753,9 +762,10 @@ func _update_camera(delta: float) -> void:
 
 func _apply_camera() -> void:
 	var half := CENTER / cam_z
-	cam_pos.x = clampf(cam_pos.x, half.x, 1280.0 - half.x)
-	cam_pos.y = clampf(cam_pos.y, half.y, 720.0 - half.y)
-	main.get_viewport().canvas_transform = Transform2D(0.0, Vector2(cam_z, cam_z), 0.0, CENTER - cam_pos * cam_z)
+	cam_pos.x = clampf(cam_pos.x, half.x, VW - half.x)
+	cam_pos.y = clampf(cam_pos.y, half.y, VH - half.y)
+	var z := cam_z * RS
+	main.get_viewport().canvas_transform = Transform2D(0.0, Vector2(z, z), 0.0, (CENTER - cam_pos * cam_z) * RS)
 
 
 func to_screen(p: Vector2) -> Vector2:
@@ -897,7 +907,8 @@ func _moon_line_rect() -> Callable:
 
 func _ui_rect(r: Rect2) -> Rect2:
 	var ui: CanvasLayer = main.ui
-	return Rect2(r.position * ui.scale + ui.offset, r.size * ui.scale)
+	var uz: float = ui.scale.x / RS
+	return Rect2(r.position * uz + ui.offset / RS, r.size * uz)
 
 
 func _ui_point(p: Vector2) -> Vector2:
@@ -906,10 +917,10 @@ func _ui_point(p: Vector2) -> Vector2:
 
 func ui_zoom(focus: Rect2, zoom: float, dur: float) -> void:
 	var ui: CanvasLayer = main.ui
-	ui_from_scale = ui.scale.x
-	ui_from_offset = ui.offset
+	ui_from_scale = ui.scale.x / RS
+	ui_from_offset = ui.offset / RS
 	ui_to_scale = zoom
-	ui_to_offset = Vector2.ZERO if zoom <= 1.0 else Vector2(640, 350) - focus.get_center() * zoom
+	ui_to_offset = Vector2.ZERO if zoom <= 1.0 else Vector2(360, 560) - focus.get_center() * zoom
 	ui_t0 = t
 	ui_dur = dur
 
@@ -921,12 +932,12 @@ func _update_ui_zoom() -> void:
 	var e := k * k * k * (k * (6.0 * k - 15.0) + 10.0)
 	var ui: CanvasLayer = main.ui
 	var sc := lerpf(ui_from_scale, ui_to_scale, e)
-	ui.scale = Vector2(sc, sc)
-	ui.offset = ui_from_offset.lerp(ui_to_offset, e)
+	ui.scale = Vector2(sc, sc) * RS
+	ui.offset = ui_from_offset.lerp(ui_to_offset, e) * RS
 
 
 func _meter_rect() -> Rect2:
-	return Rect2(1280 - 26 - 250, 22, 250, 62)
+	return Rect2(VW - 26 - 250, TOP, 250, 62)
 
 
 # --------------------------------------------
@@ -1021,7 +1032,7 @@ func sticker(text: String, anchor: Variant, until: float, opts := {}) -> void:
 	s.text = text
 	s.pill = opts.get("pill", false)
 	s.font = font_pill
-	s.size = opts.get("size", 21 if s.pill else 60)
+	s.size = opts.get("size", 23 if s.pill else 60)
 	s.ink = INK
 	s.t0 = t
 	s.t1 = until
@@ -1064,6 +1075,8 @@ func sticker(text: String, anchor: Variant, until: float, opts := {}) -> void:
 
 func _place(s: Sticker) -> void:
 	var p: Vector2 = (s.anchor as Callable).call() if s.anchor is Callable else s.anchor
+	var hw: float = (s._text_size().x / 2.0 + 18.0) if s.pill else (s.size * 0.6)
+	p.x = clampf(p.x, hw + 10.0, VW - hw - 10.0)
 	s.position = p + Vector2(0, sin(t * 1.7 + s.phase) * 2.5)
 	s.rotation = s.base_rot + sin(t * 2.3 + s.phase) * 0.035
 
@@ -1105,19 +1118,19 @@ func _draw_caption() -> void:
 		if t < c[0] or t >= c[1]:
 			continue
 		var words: Array = c[2]
-		var size := 23
+		var size := 27
 		var space := font_cap.get_string_size(" ", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		var total := -space
 		for w in words:
 			total += font_cap.get_string_size(w[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + space
 		var alpha := clampf((t - c[0]) / 0.08, 0.0, 1.0)
-		var x := 640.0 - total / 2.0
-		var y := 668.0
+		var x := VW / 2.0 - total / 2.0
+		var y := 968.0
 		var band := StyleBoxFlat.new()
 		band.bg_color = Color(0.03, 0.0, 0.05, 0.55 * alpha)
 		band.set_corner_radius_all(10)
 		band.anti_aliasing = true
-		hud.draw_style_box(band, Rect2(x - 14.0, y - 25.0, total + 28.0, 36.0))
+		hud.draw_style_box(band, Rect2(x - 14.0, y - 29.0, total + 28.0, 41.0))
 		for w in words:
 			var ww := font_cap.get_string_size(w[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 			hud.draw_string_outline(font_cap, Vector2(x, y), w[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 7, Color(0.03, 0.0, 0.05, 0.85 * alpha))
@@ -1134,13 +1147,17 @@ func _draw_ff() -> void:
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(30)
 	box.anti_aliasing = true
-	var x0 := 1280.0 - 26.0 - 300.0 if main.ui.visible else 26.0
-	var r := Rect2(x0, 22, 300, 50)
+	var x0 := VW - 26.0 - 300.0 if main.ui.visible else 26.0
+	var y0 := TOP + 6.0 if not main.ui.visible else TOP + 560.0
+	if main.ui.visible:
+		x0 = VW - 26.0 - 300.0
+		y0 = TOP + 6.0
+	var r := Rect2(x0, y0, 300, 50)
 	hud.draw_style_box(box, r)
 	var blink := 0.55 + 0.45 * (1.0 if fmod(t, 0.6) < 0.36 else 0.0)
-	hud.draw_string(font_pill, Vector2(x0 + 20, 56), "▶▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(PINK, a * blink))
-	hud.draw_string(font_pill, Vector2(x0 + 66, 56), "%d×" % int(round(main.settings.warp)), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, a))
-	hud.draw_string(font_cap, Vector2(x0 + 132, 55), "generation %d" % int(round(stats.get("gen", 0.0))), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.88, 1.0, a))
+	hud.draw_string(font_pill, Vector2(x0 + 20, y0 + 34), "▶▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(PINK, a * blink))
+	hud.draw_string(font_pill, Vector2(x0 + 66, y0 + 34), "%d×" % int(round(main.settings.warp)), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, a))
+	hud.draw_string(font_cap, Vector2(x0 + 132, y0 + 33), "generation %d" % int(round(stats.get("gen", 0.0))), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.88, 1.0, a))
 
 
 func _draw_meter() -> void:
@@ -1174,25 +1191,25 @@ func _draw_meter() -> void:
 func _draw_top() -> void:
 	if title_t0 >= 0.0:
 		var a := clampf((t - title_t0) / 0.6, 0.0, 1.0)
-		var size := 76
+		var size := 70
 		var w := font_title.get_string_size("Familiar Garden", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		var p := Vector2(640.0 - w / 2.0, 330.0 + (1.0 - a) * 10.0)
+		var p := Vector2(VW / 2.0 - w / 2.0, 600.0 + (1.0 - a) * 10.0)
 		var back := StyleBoxFlat.new()
 		back.bg_color = Color(0.03, 0.0, 0.05, 0.62 * a)
 		back.set_corner_radius_all(60)
 		back.shadow_color = Color(0.03, 0.0, 0.05, 0.5 * a)
 		back.shadow_size = 40
 		back.anti_aliasing = true
-		top.draw_style_box(back, Rect2(640.0 - w / 2.0 - 50.0, 252.0, w + 100.0, 140.0))
+		top.draw_style_box(back, Rect2(VW / 2.0 - w / 2.0 - 40.0, 522.0, w + 80.0, 140.0))
 		top.draw_string_outline(font_title, p, "Familiar Garden", HORIZONTAL_ALIGNMENT_LEFT, -1, size, 14, Color(0.04, 0.0, 0.07, 0.75 * a))
 		top.draw_string(font_title, p, "Familiar Garden", HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1.0, 0.86, 0.95, a))
 		var sub := "a genetics sim · made in Godot"
 		var sw := font_cap.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		top.draw_string_outline(font_cap, Vector2(640.0 - sw / 2.0, 372.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, Color(0.04, 0.0, 0.07, 0.8 * a))
-		top.draw_string(font_cap, Vector2(640.0 - sw / 2.0, 372.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.9, 0.86, 1.0, a))
+		top.draw_string_outline(font_cap, Vector2(VW / 2.0 - sw / 2.0, 642.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, Color(0.04, 0.0, 0.07, 0.8 * a))
+		top.draw_string(font_cap, Vector2(VW / 2.0 - sw / 2.0, 642.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.9, 0.86, 1.0, a))
 	var fade := clampf((t - (end_time - 0.7)) / 0.7, 0.0, 1.0)
 	if fade > 0.0:
-		top.draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, fade))
+		top.draw_rect(Rect2(0, 0, VW, VH), Color(0, 0, 0, fade))
 
 
 # --------------------------------------------
@@ -1202,8 +1219,8 @@ func _save_frame() -> void:
 	if done:
 		return
 	var img := get_viewport().get_texture().get_image()
-	if img.get_size() != Vector2i(1920, 1080):
-		img.resize(1920, 1080, Image.INTERPOLATE_LANCZOS)
+	if img.get_size() != Vector2i(int(VW * RS), int(VH * RS)):
+		img.resize(int(VW * RS), int(VH * RS), Image.INTERPOLATE_LANCZOS)
 	img.save_png(frames_dir.path_join("f%05d.png" % frame_i))
 	frame_i += 1
 
