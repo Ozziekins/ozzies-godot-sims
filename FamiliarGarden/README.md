@@ -44,17 +44,28 @@ Then try to breed a **moonflower**.
 | **[ ]** | dim / brighten |
 
 ## Reel mode 🎬
-`-- --reel` plays a scripted 1:39 **vertical** reel (9:16, 1080×1920) of the garden, grown in a tall 720×1280 bed: the camera zooms to whatever the
-voice-over is talking about, a pink marker circles it, captions run along the bottom, stickers
-pop in with little sound effects, and time fast-forwards through natural selection and gene flow.
-The voice-over lines live in `reel/reel.gd` (`LINES`), and the captions double as a teleprompter.
+`-- --reel` plays a scripted **vertical** reel (9:16, 1080×1920) of the garden, grown in a tall
+720×1280 bed and timed word by word to a recorded voice-over: the camera zooms to whatever is
+being talked about, a pink marker circles it, captions run along the bottom, little stickers pop
+in, time fast-forwards through natural selection and gene flow, and it cuts to the person talking
+at chosen lines. The cue sheet is `_build_cues()` in `reel/reel.gd`.
 
-Record it and turn it into an .mp4 (macOS; no ffmpeg needed):
+Making one from a phone video of the voice-over (macOS 26+, no ffmpeg needed):
 ```
-Godot --path . --always-on-top --resolution 540x960 --fixed-fps 30 -- --reel --reel-frames=/tmp/reel
-python3 reel/tools/mix_track.py /tmp/reel/sounds.json reel/sfx 99 /tmp/reel.wav
-swiftc -swift-version 5 -O reel/tools/encode.swift -o /tmp/encode
-/tmp/encode /tmp/reel 30 /tmp/reel.wav reel.mp4
+cd reel/tools
+swiftc -swift-version 5 -O -parse-as-library transcribe.swift -o /tmp/transcribe
+swiftc -swift-version 5 -O camera_frames.swift -o /tmp/camera_frames
+swiftc -swift-version 5 -O encode.swift -o /tmp/encode
+# 1. audio out of the video (any tool), then on-device transcription with word timings
+/tmp/transcribe /tmp/r/voice.wav /tmp/r/words.json
+# 2. cut the pauses, fix misheard words, captions, camera cuts (edit plan.py's word indices)
+python3 plan.py /tmp/r/voice.wav /tmp/r/words.json /tmp/r
+/tmp/camera_frames video.mov /tmp/r/camera_frames.json /tmp/r/cam
+# 3. render, mix, encode
+Godot --path ../.. --always-on-top --resolution 540x960 --fixed-fps 30 -- --reel \
+      --reel-plan=/tmp/r/plan.json --reel-camera=/tmp/r/cam --reel-frames=/tmp/r/frames
+python3 mix_track.py /tmp/r/frames/sounds.json ../sfx <seconds> /tmp/r/final.wav /tmp/r/voice_cut.wav
+/tmp/encode /tmp/r/frames 30 /tmp/r/final.wav reel.mp4
 ```
 The sound effects are synthesized by `reel/tools/make_sfx.py` (no samples). To stage the shots,
 the reel sends each pollinator to a flower it already prefers and picks a random seed for the

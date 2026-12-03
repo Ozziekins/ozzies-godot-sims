@@ -7,8 +7,8 @@
 #  then mix the sound log and encode with reel/tools (see the README).
 #
 #  The camera, time warp, squiggly circles, captions, stickers and sound
-#  effects all follow the voice-over script in LINES. The voice itself is
-#  recorded separately and laid on top (captions double as a teleprompter).
+#  effects all follow the recorded voice-over, word by word, and the reel cuts
+#  to the person talking (frames from reel/tools/camera_frames.swift).
 # ============================================
 extends Node
 
@@ -27,40 +27,25 @@ const RS := 1.5                  # rendered at 1.5x: 1080x1920
 const CENTER := Vector2(360, 640)
 const TOP := 150.0               # keep clear of Instagram's top bar
 
-# Caption text (*words* = highlighted), seconds the line takes to say, pause after.
-const LINES := [
-	["I gave every flower in this garden real *DNA*.", 2.82, 0.15],
-	["And then I let the *bugs* decide who gets to have babies.", 3.06, 0.35],
-	["Every flower has *two copies* of seven genes. One from mum, one from dad.", 4.87, 0.15],
-	["Colour, glow, nectar, petals. A whole little *genome*.", 4.09, 0.3],
-	["And the pollinators are picky. *Scientifically* picky.", 3.33, 0.2],
-	["Bees can't see red, but they see *ultraviolet*. So: blue and violet, always.", 5.21, 0.2],
-	["Hummingbirds want *red* flowers, full of sugar.", 2.85, 0.2],
-	["And moths go for the *pale, glowy* ones. Very night-shift energy.", 4.13, 0.3],
-	["Now, my favourite gene. The *moon gene*.", 2.86, 0.15],
-	["It's *recessive*, so a flower can carry it in secret and look totally normal.", 4.58, 0.2],
-	["Cross two secret carriers, and *one in four* of their babies...", 3.66, 0.5],
-	["is a *moonflower*.", 1.08, 0.8],
-	["Mendel did this with peas in *1866*. I'm doing it with glowing flowers at midnight.", 5.46, 0.35],
-	["Now the fun part. *Thirty moths*. Everyone else, go home.", 4.33, 0.45],
-	["Moths love pale, glowy flowers, and nothing glows like a *moonflower*.", 4.31, 0.15],
-	["So every generation, the garden gets a little more *silver*.", 3.49, 0.2],
-	["That's *natural selection*. On fast forward.", 2.95, 0.5],
-	["Now look at the *graphs*.", 1.47, 0.35],
-	["The *moon allele* was rare for ages, then it shot up the moment the moths took over.", 4.42, 0.25],
-	["*Glow* climbs with it, because glow is literally what moths are shopping for.", 4.24, 0.25],
-	["And the *colour spectrum*? Basically empty. Moonflowers have no pigment at all.", 4.98, 0.3],
-	["But turn *wild seeds* back on, and colour blows in from outside. That's *gene flow*.", 5.10, 0.5],
-	["Flowers and pollinators have shaped each other for a *hundred million years*. I just gave them a cuter colour palette.", 6.28, 2.2],
-]
-
+# The timing comes from the recorded voice-over: reel/tools/plan.py writes
+# plan.json (word times after the pauses are cut, captions, camera cuts).
 var main: Node2D
 var layer: CanvasLayer
 var hud: Node2D
 var sticker_root: Node2D
 var top: Node2D
-var t := 0.0
+var t := -1.0 / 30.0           # so the first saved frame is the voice-over's time 0
 var starts: Array[float] = []
+var word_t: Array = []          # when each word of the voice-over starts (after the cuts)
+var word_e: Array = []          # ...and ends
+var cam_ranges: Array = []      # when the reel shows the camera instead of the garden
+var cam_dir := ""
+var cam_layer: CanvasLayer
+var cam_rect: TextureRect
+var cam_tex: ImageTexture
+var cam_shown := -1
+var in_cam := false
+var last_scribble := -100.0
 var chunks: Array = []          # [t0, t1, [[word, highlighted], ...]]
 var cues: Array = []            # [time, order, Callable]
 var cue_i := 0
@@ -124,6 +109,7 @@ var holds: Array = []           # [familiar, flower, until]: keep sipping for th
 var frames_dir := ""            # --reel-frames=DIR: save 1920x1080 PNGs + a sound log
 var frame_i := 0
 var sound_log: Array = []
+var plan_path := ""
 
 
 # --------------------------------------------
@@ -137,6 +123,10 @@ func setup(m: Node2D) -> void:
 			stop_at = a.get_slice("=", 1).to_float()
 		if a.begins_with("--reel-frames="):
 			frames_dir = a.get_slice("=", 1)
+		if a.begins_with("--reel-plan="):
+			plan_path = a.get_slice("=", 1)
+		if a.begins_with("--reel-camera="):
+			cam_dir = a.get_slice("=", 1)
 	if frames_dir != "":
 		DirAccess.make_dir_recursive_absolute(frames_dir)
 		RenderingServer.frame_post_draw.connect(_save_frame)
@@ -159,6 +149,16 @@ func setup(m: Node2D) -> void:
 	win.content_scale_size = Vector2i(int(VW * RS), int(VH * RS))
 	main.ui.scale = Vector2(RS, RS)
 	main.ui.panel.position = Vector2(14, TOP)
+
+	cam_layer = CanvasLayer.new()
+	cam_layer.layer = 15
+	cam_layer.visible = false
+	add_child(cam_layer)
+	cam_rect = TextureRect.new()
+	cam_rect.size = Vector2(VW * RS, VH * RS)
+	cam_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cam_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	cam_layer.add_child(cam_rect)
 
 	layer = CanvasLayer.new()
 	layer.layer = 20
@@ -186,7 +186,7 @@ func setup(m: Node2D) -> void:
 		add_child(p)
 		players.append(p)
 
-	_build_timeline()
+	_load_plan()
 	_build_cues()
 	_process(0.0)   # run the opening cue before the first frame is drawn
 
@@ -211,52 +211,32 @@ void fragment() { COLOR = vec4(tint.rgb, tint.a * texture(TEXTURE, UV).a * COLOR
 	return m
 
 
-func _build_timeline() -> void:
-	var cursor := VO_START
-	for line in LINES:
-		starts.append(cursor)
-		var dur: float = line[1]
-		# split into caption chunks of up to ~6 words, breaking after punctuation
-		var words: Array = []
-		var hl := false
-		for w in (line[0] as String).split(" "):
-			var stars := w.count("*")
-			var on := hl or w.begins_with("*")
-			if stars == 1:
-				hl = w.begins_with("*")   # an opening star starts a highlight, a closing one ends it
-			words.append([w.replace("*", ""), on])
-		var groups: Array = []
-		var cur: Array = []
-		for i in words.size():
-			cur.append(words[i])
-			var wtxt: String = words[i][0]
-			var left := words.size() - i - 1
-			var punct := wtxt.ends_with(".") or wtxt.ends_with(",") or wtxt.ends_with(":")
-			if left > 1 and (cur.size() >= 5 or (cur.size() >= 2 and punct)):
-				groups.append(cur)
-				cur = []
-		if not cur.is_empty():
-			if cur.size() == 1 and not groups.is_empty() and groups[-1].size() < 5:
-				groups[-1].append_array(cur)
-			else:
-				groups.append(cur)
-		var total := 0.0
-		for g in groups:
-			total += _chars(g)
-		var c0 := cursor
-		for gi in groups.size():
-			var g: Array = groups[gi]
-			var c1 := c0 + dur * _chars(g) / total
-			if gi == groups.size() - 1:
-				c1 = cursor + dur + minf(float(line[2]), 0.3)
-			chunks.append([c0, c1, g])
-			c0 = c1
-		cursor += dur + float(line[2])
-	end_time = cursor
-	var info := []
-	for i in starts.size():
-		info.append("%d:%.2f" % [i + 1, starts[i]])
-	print("REEL TIMELINE ", " ".join(info), " end:%.2f" % end_time)
+func _load_plan() -> void:
+	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(plan_path))
+	word_t = plan.words
+	word_e = plan.ends
+	cam_ranges = plan.camera
+	end_time = plan.duration
+	for c in plan.captions:
+		chunks.append([float(c.t0), float(c.t1), c.words])
+	print("REEL plan: %.1f s, %d words, %d captions, %d camera cuts" % [end_time, word_t.size(), chunks.size(), cam_ranges.size()])
+
+
+## When word i of the voice-over starts / ends, plus seconds
+func W(i: int, plus := 0.0) -> float:
+	return float(word_t[i]) + plus
+
+
+func E(i: int, plus := 0.0) -> float:
+	return float(word_e[i]) + plus
+
+
+func cam_start(k: int) -> float:
+	return float(cam_ranges[k][0])
+
+
+func cam_end(k: int) -> float:
+	return float(cam_ranges[k][1])
 
 
 func _chars(g: Array) -> float:
@@ -279,154 +259,143 @@ func at(time: float, fn: Callable) -> void:
 #  The script
 # --------------------------------------------
 func _build_cues() -> void:
-	# 1 · hook: a close-up that pulls back to reveal the garden
-	at(0.0, func() -> void:
+	# 0 · "Hi, I did a simulation I wanted to share." (camera); the garden waits on a close-up
+	at(-1.0, func() -> void:
 		hero = _pick_hero()
 		cam_pos = hero.pos + Vector2(40, 0)
 		cam_z = 2.3
-		cam_go(hero, 2.6, L(2) - 0.1, Vector2(40, 0)))
-	at(L(1, 1.6), func() -> void: sticker("🧬", Vector2(560, 330), L(2, 1.0), {"size": 74, "rot": 0.14}))
-	at(L(2, 0.0), func() -> void:
+		cam_go(hero, 2.6, W(22) + 0.1, Vector2(40, 0)))
+	at(W(21), func() -> void: sticker("real DNA", Vector2(520, 330), W(22, 1.0), {"pill": true, "fill": LILAC, "rot": 0.06}))
+	at(W(22), func() -> void:
 		play("whoosh")
 		cam_go(CENTER, 1.0, 1.2))
-	at(L(2, 1.3), func() -> void: sticker("the bugs run the dating app 💅", Vector2(360, 260), L(3, 0.3), {"pill": true, "fill": BLUSH, "rot": 0.05}))
+	at(W(26), func() -> void: sticker("the bugs run the dating app", Vector2(360, 260), W(35, 0.2), {"pill": true, "fill": BLUSH, "rot": 0.05}))
 
-	# 2 · the genome card
-	at(L(3, 0.0), func() -> void:
+	# 1 · the genome card
+	at(W(35), func() -> void:
 		main.selected = hero
-		play("pop")
 		cam_fit(_card_frame(hero), 1.0, 2.1))
-	at(L(3, 0.9), func() -> void: squiggle(_card_lines_rect(hero, 3, 9), L(5) - L(3, 0.9), 8.0))
-	at(L(3, 2.7), func() -> void: sticker("diploid 🤓", _card_corner(hero, Vector2(-30, -6)), L(5, 0.1), {"pill": true, "fill": LILAC, "rot": 0.08, "size": 19}))
-	at(L(4, 2.4), func() -> void: sticker("✨", _card_corner(hero, Vector2(-300, 0), true), L(5, 0.2), {"size": 52, "rot": -0.2}))
+	at(W(39), func() -> void: squiggle(_card_lines_rect(hero, 3, 9), W(54) - W(39), 8.0))
+	at(W(40, 0.5), func() -> void: sticker("diploid", _card_corner(hero, Vector2(-30, -6)), W(54, 0.1), {"pill": true, "fill": LILAC, "rot": 0.08, "size": 20}))
 
-	# 3 · picky pollinators
-	at(L(5, 0.0), func() -> void:
+	# 2 · picky pollinators
+	at(W(54), func() -> void:
 		main.selected = null
-		play("whoosh")
 		cam_go(CENTER, 1.15, 0.9))
-	at(L(5, 1.4), func() -> void: sticker("🔬 scientifically picky", Vector2(360, 250), L(6, 0.4), {"pill": true, "fill": BUTTER, "rot": -0.04}))
-	at(L(5, 0.5), func() -> void:
+	at(W(54, 0.4), func() -> void:
 		bee = _pick_and_send("bee", 0.0)
-		holds.append([bee, bee.target, L(7)]))
-	at(L(6, 3.6), func() -> void:
-		hum = _pick_and_send("hummingbird", 300.0)
-		holds.append([hum, hum.target, L(8)]))
-	at(L(5, 0.6), func() -> void:
+		holds.append([bee, bee.target, W(78)]))
+	at(W(54, 0.5), func() -> void:
 		moth = _pick_and_send("moth", 0.0)
-		holds.append([moth, moth.target, L(9)]))
-	at(L(6, 0.0), func() -> void:
-		cam_go(bee, 3.0, 0.9))
-	at(L(6, 0.8), func() -> void: sticker("🐝", Vector2(560, 420), L(7, 0.05), {"size": 70, "rot": 0.12}))
-	at(L(6, 1.0), func() -> void: squiggle(_familiar_rect(bee), 3.6, 6.0))
-	at(L(6, 2.6), func() -> void: sticker("sees UV 👀", Vector2(200, 440), L(7, 0.05), {"pill": true, "fill": LILAC, "rot": -0.07}))
-	at(L(7, 0.0), func() -> void:
-		play("whoosh", -6.0)
-		cam_go(hum.target if hum.target != null else hum, 2.7, 0.8))
-	at(L(7, 1.1), func() -> void: squiggle(_familiar_rect(hum), 2.0, 6.0))
-	at(L(7, 1.2), func() -> void: sticker("sugar rush 🍭", Vector2(500, 430), L(8, 0.05), {"pill": true, "fill": BLUSH, "rot": 0.06}))
-	at(L(8, 0.0), func() -> void:
-		play("whoosh", -6.0)
-		cam_go(moth.target if moth.target != null else moth, 2.7, 0.8))
-	at(L(8, 1.2), func() -> void: squiggle(_familiar_rect(moth), 2.8, 6.0))
-	at(L(8, 0.9), func() -> void: sticker("🌙", Vector2(170, 430), L(9, 0.05), {"size": 66, "rot": -0.15}))
-	at(L(8, 2.6), func() -> void: sticker("night-shift energy ✨", Vector2(470, 440), L(9, 0.05), {"pill": true, "fill": SILVER, "rot": 0.05}))
+		holds.append([moth, moth.target, W(104)]))
+	at(W(63), func() -> void: sticker("scientifically picky", Vector2(360, 250), W(65, 0.3), {"pill": true, "fill": BUTTER, "rot": -0.04}))
+	at(W(65), func() -> void: cam_go(bee, 3.0, 0.9))
+	at(W(65, 1.0), func() -> void: squiggle(_familiar_rect(bee), W(78) - W(65, 1.0), 6.0))
+	at(W(72), func() -> void: sticker("sees UV", Vector2(200, 440), W(78), {"pill": true, "fill": LILAC, "rot": -0.07}))
+	at(W(74), func() -> void:
+		hum = _pick_and_send("hummingbird", 300.0)
+		holds.append([hum, hum.target, W(90)]))
+	at(W(78), func() -> void: cam_go(hum.target if hum.target != null else hum, 2.7, 0.8))
+	at(W(85), func() -> void: squiggle(_familiar_rect(hum), W(90) - W(85), 6.0))
+	at(W(89), func() -> void: sticker("sugar rush", Vector2(500, 430), W(90, 0.4), {"pill": true, "fill": BLUSH, "rot": 0.06}))
+	at(W(90), func() -> void: cam_go(moth.target if moth.target != null else moth, 2.7, 0.8))
+	at(W(92), func() -> void: squiggle(_familiar_rect(moth), W(104) - W(92), 6.0))
+	at(W(101), func() -> void: sticker("night-shift energy", Vector2(470, 440), W(104), {"pill": true, "fill": SILVER, "rot": 0.05}))
 
-	# 4 · the moon gene, Mendel style
-	at(L(9, 0.0), func() -> void:
+	# 3 · the moon gene
+	at(W(104), func() -> void:
 		_pick_carriers()
-		play("whoosh")
 		cam_fit(_cross_frame(false), 1.1, 2.3))
-	at(L(9, 1.3), func() -> void: sticker("🌕 the moon gene", Vector2(360, 250), L(10, 0.5), {"pill": true, "fill": SILVER, "rot": -0.03, "size": 24}))
-	at(L(10, 0.15), func() -> void:
+	at(W(109), func() -> void: sticker("the moon gene", Vector2(360, 250), W(111, 0.4), {"pill": true, "fill": SILVER, "rot": -0.03, "size": 26}))
+	at(W(111), func() -> void:
 		main.selected = carrier_a
-		play("pop")
 		cam_fit(_cross_frame(true), 0.8, 2.1))
-	at(L(10, 0.9), func() -> void: squiggle(_card_lines_rect(carrier_a, 2, 2), 3.4, 3.0))
-	at(L(10, 2.5), func() -> void: sticker("🤫", _card_line_end(carrier_a, 2, Vector2(26, -26)), L(11, 0.7), {"size": 54, "rot": 0.15}))
-	at(L(11, 0.1), func() -> void: squiggle(_flower_rect(carrier_a), 1.0, 4.0))
-	at(L(11, 0.55), func() -> void: squiggle(_flower_rect(carrier_b), 1.0, 4.0))
-	at(L(11, 1.2), func() -> void:
+	at(W(112), func() -> void: squiggle(_card_lines_rect(carrier_a, 2, 2), W(126) - W(112), 3.0))
+	at(W(121), func() -> void: sticker("secret carrier", _card_line_end(carrier_a, 2, Vector2(70, -34)), W(126, 0.3), {"pill": true, "fill": LILAC, "rot": 0.06, "size": 20}))
+	at(W(127), func() -> void: squiggle(_flower_rect(carrier_a), 1.0, 4.0))
+	at(W(129), func() -> void: squiggle(_flower_rect(carrier_b), 0.8, 4.0))
+	at(W(130), func() -> void:
 		main.selected = null
 		_dab_pollen())
-	at(L(11, 1.9), func() -> void: _plant_babies())
-	at(L(12, 0.1), func() -> void:
+	# "and one in four of their babies... is a moonflower" (camera), then the bloom
+	at(cam_start(1) + 0.3, func() -> void:
+		_plant_babies()
+		cam_fit(_babies_frame(), 0.6, 2.4))
+	at(cam_end(1) + 0.12, func() -> void:
 		play("chime")
 		for i in 14:
 			main.sparkle(moon_baby.pos, Color(0.85, 0.9, 1.0))
 		cam_go(moon_baby, 2.8, 0.9))
-	at(L(12, 0.3), func() -> void: squiggle(_flower_rect(moon_baby), 2.6, 6.0))
-	at(L(12, 0.7), func() -> void: sticker("1 in 4 ✨", func() -> Vector2: return to_screen(moon_baby.pos) + Vector2(0, 34.0 * cam_z + 34.0), L(13, 0.8), {"pill": true, "fill": SILVER, "rot": 0.08, "size": 22}))
-	at(L(13, 0.3), func() -> void: sticker("Mendel, 1866: peas 🌱", Vector2(270, 250), L(14, 0.1), {"pill": true, "fill": MINT, "rot": -0.06}))
-	at(L(13, 3.0), func() -> void: sticker("me: glowing flowers 🌙", Vector2(440, 330), L(14, 0.1), {"pill": true, "fill": BLUSH, "rot": 0.05}))
+	at(cam_end(1) + 0.3, func() -> void: squiggle(_flower_rect(moon_baby), 2.6, 6.0))
+	at(cam_end(1) + 0.7, func() -> void: sticker("1 in 4", func() -> Vector2: return to_screen(moon_baby.pos) + Vector2(0, 34.0 * cam_z + 34.0), W(156), {"pill": true, "fill": SILVER, "rot": 0.08, "size": 24}))
+	at(W(141, 0.3), func() -> void: sticker("Mendel, 1866: peas", Vector2(270, 250), W(160), {"pill": true, "fill": MINT, "rot": -0.06}))
+	at(W(156), func() -> void: sticker("me: glowing flowers", Vector2(440, 330), W(160), {"pill": true, "fill": BLUSH, "rot": 0.05}))
 
-	# 5 · thirty moths, then natural selection on fast forward
-	at(L(14, 0.0), func() -> void:
+	# 4 · thirty moths, then natural selection on fast forward
+	at(W(160), func() -> void:
 		play("whoosh")
 		cam_go(CENTER, 1.0, 0.9))
-	at(L(14, 0.7), func() -> void:
-		main.ui.visible = true
-		play("pop"))
-	at(L(14, 1.5), func() -> void:
+	at(W(160, 0.5), func() -> void: main.ui.visible = true)
+	at(W(166), func() -> void:
 		slide("moth", 30.0, 0.7)
-		squiggle(_ui_row("moth"), 1.9, 2.0))
-	at(L(14, 2.9), func() -> void:
+		squiggle(_ui_row("moth"), W(174) - W(166), 2.0))
+	at(W(170), func() -> void:
 		slide("bee", 0.0, 0.5)
 		slide("hummingbird", 0.0, 0.5)
 		slide("wild", 0.0, 0.5))
-	at(L(14, 3.1), func() -> void: sticker("bye bees 👋", Vector2(520, 330), L(15, 0.4), {"pill": true, "fill": BUTTER, "rot": -0.06}))
-	at(L(15, 0.0), func() -> void:
+	at(W(171), func() -> void: sticker("bye bees", Vector2(520, 330), W(174, 0.3), {"pill": true, "fill": BUTTER, "rot": -0.06}))
+	at(W(174), func() -> void:
 		main.ui.visible = false
-		main.announce = false
 		ff_on = true
 		meter_on = true
 		main.particles.clear()
 		play("ffwd")
 		warp_go(60.0, 1.2))
-	at(L(16, 1.0), func() -> void: sticker("it's giving silver 🪩", Vector2(360, 300), L(17, 0.15), {"pill": true, "fill": SILVER, "rot": 0.04}))
-	at(L(17, 0.2), func() -> void: sticker("natural selection 🧬", Vector2(360, 300), L(18, 0.2), {"pill": true, "fill": BLUSH, "rot": -0.03, "size": 28}))
-	at(L(17, 0.35), func() -> void: play("ding"))
-	at(L(17, 0.6), func() -> void: squiggle(func() -> Rect2: return _meter_rect(), 2.0, 6.0))
-	at(L(17, 2.2), func() -> void:
+	at(W(197), func() -> void: sticker("it's giving silver", Vector2(360, 300), W(199), {"pill": true, "fill": SILVER, "rot": 0.04}))
+	at(W(199), func() -> void:
+		sticker("natural selection", Vector2(360, 300), W(203), {"pill": true, "fill": BLUSH, "rot": -0.03, "size": 30})
+		play("ding"))
+	at(W(199, 0.4), func() -> void: squiggle(func() -> Rect2: return _meter_rect(), 2.0, 6.0))
+	at(E(202), func() -> void:
 		print("REEL silver at end of fast-forward: %.0f%%" % (stats.moon_frac * 100.0))
 		play("slowdown")
 		warp_go(1.0, 0.8))
-	at(L(17, 3.0), func() -> void: ff_on = false)
 
-	# 6 · reading the graphs, and one more control: gene flow
-	at(L(18, 0.0), func() -> void:
+	# 5 · reading the graphs, then gene flow
+	at(W(203), func() -> void:
 		meter_on = false
 		main.ui.visible = true
-		play("whoosh", -4.0)
 		var area := _chart_area()
 		ui_zoom(area, minf(2.15, (VW - 20.0) / area.size.x), 0.9))
-	at(L(19, 0.9), func() -> void: squiggle(_moon_line_rect(), 3.4, 4.0))
-	at(L(19, 2.6), func() -> void: sticker("📈", func() -> Vector2: return _ui_point(_moon_line_rect().call().end) + Vector2(30, -20), L(20, 0.2), {"size": 56, "rot": 0.12}))
-	at(L(20, 0.15), func() -> void: squiggle(_chart_rect(Rect2(58, 86, 36, 16)), 2.4, 4.0))
-	at(L(20, 2.4), func() -> void: sticker("✨ shopping list", Vector2(360, 215), L(21, 0.2), {"pill": true, "fill": BUTTER, "rot": 0.05}))
-	at(L(21, 0.6), func() -> void: squiggle(_chart_rect(Rect2(0, 18, -1, 52)), 3.6, 4.0))
-	at(L(21, 2.9), func() -> void: sticker("no pigment 🤍", Vector2(360, 215), L(22, 0.2), {"pill": true, "fill": SILVER, "rot": -0.05}))
-	at(L(22, 0.0), func() -> void: ui_zoom(Rect2(), 1.0, 0.8))
-	at(L(22, 1.0), func() -> void:
+	at(W(203, 0.9), func() -> void: ff_on = false)
+	at(W(209), func() -> void: squiggle(_moon_line_rect(), W(228) - W(209), 4.0))
+	at(W(228), func() -> void: squiggle(_chart_rect(Rect2(58, 86, 36, 16)), W(244) - W(228), 4.0))
+	at(W(242), func() -> void: sticker("shopping list", Vector2(360, 215), W(244, 0.3), {"pill": true, "fill": BUTTER, "rot": 0.05}))
+	at(W(246), func() -> void: squiggle(_chart_rect(Rect2(0, 18, -1, 52)), W(259) - W(246), 4.0))
+	at(W(256), func() -> void: sticker("no pigment", Vector2(360, 215), W(259, 0.2), {"pill": true, "fill": SILVER, "rot": -0.05}))
+	at(W(259), func() -> void: ui_zoom(Rect2(), 1.0, 0.8))
+	at(W(261), func() -> void:
 		ff_on = true
 		slide("wild", 30.0, 0.8)
 		squiggle(_ui_row("wild"), 1.8, 2.0)
 		warp_go(12.0, 0.8))
-	at(L(22, 3.4), func() -> void: sticker("gene flow 🌬️", Vector2(520, 330), L(23, 0.5), {"pill": true, "fill": MINT, "rot": 0.04, "size": 24}))
-	at(L(22, 4.6), func() -> void: warp_go(1.0, 0.6))
-	at(L(22, 5.2), func() -> void: ff_on = false)
+	# "That's gene flow." (camera)
 
-	# 7 · outro
-	at(L(23, 0.0), func() -> void:
+	# 6 · outro: back to the silver garden, then the camera to the end
+	at(cam_end(3), func() -> void:
+		warp_go(1.0, 0.6)
 		main.ui.visible = false
-		cam_go(_silver_spot(), 1.7, 6.5))
-	at(L(23, 3.8), func() -> void:
-		title_t0 = t
-		play("sparkle"))
-	at(L(23, 4.3), func() -> void: sticker("🌸", Vector2(170, 490), end_time + 1.0, {"size": 54, "rot": -0.2}))
-	at(L(23, 4.6), func() -> void: sticker("🌙", Vector2(550, 484), end_time + 1.0, {"size": 54, "rot": 0.2}))
+		cam_go(_silver_spot(), 1.7, cam_start(4) - cam_end(3) + 0.5))
+	at(cam_end(3) + 0.6, func() -> void: ff_on = false)
 
 	cues.sort_custom(func(a, b) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+
+
+func _babies_frame() -> Rect2:
+	var r := Rect2(seed_spots[0], Vector2.ZERO)
+	for p in seed_spots:
+		r = r.expand(p)
+	return r.grow(80.0)
 
 
 # --------------------------------------------
@@ -652,7 +621,7 @@ func _plant_babies() -> void:
 			if f.pos.distance_to(s) < 40.0:
 				f.dead = true
 	var order := [0, 3, 1, 2]   # sprout left, right, then the middle pair
-	var bloom_times := [L(11, 2.9), L(11, 3.3), L(11, 3.7), L(12, 0.1)]
+	var bloom_times := [cam_end(1) - 1.4, cam_end(1) - 1.0, cam_end(1) - 0.6, cam_end(1) + 0.12]
 	for i in 4:
 		var f = main.add_flower(seed_spots[order[i]], kids[i], -0.4)
 		f.life = 70.0
@@ -663,10 +632,10 @@ func _plant_babies() -> void:
 			moon_baby = f
 		var label: String = kids[i].moon_genotype()
 		var fill := SILVER if kids[i].moon else (LILAC if label == "M m" else BLUSH)
-		var txt := label + (" ✨" if kids[i].moon else "")
+		var txt := label
 		var baby = f
 		at(bloom_times[i] - 0.1, func() -> void:
-			sticker(txt, func() -> Vector2: return to_screen(baby.pos) + Vector2(0, -26.0 * cam_z - 26.0), L(13, 1.2), {"pill": true, "fill": fill, "size": 17, "rot": rng.randf_range(-0.08, 0.08), "quiet": true}))
+			sticker(txt, func() -> Vector2: return to_screen(baby.pos) + Vector2(0, -26.0 * cam_z - 26.0), W(156), {"pill": true, "fill": fill, "size": 18, "rot": rng.randf_range(-0.08, 0.08)}))
 	if moon_baby == null:
 		moon_baby = babies[-1][0]
 	_resort()
@@ -676,7 +645,7 @@ func _grow_babies() -> void:
 	for b in babies:
 		var f = b[0]
 		var sprout: float = b[1]
-		if t > L(13, 2.0):
+		if t > W(160):
 			continue
 		f.age = -0.4 if t < sprout else (t - sprout) * 1.6 - 0.3
 
@@ -690,6 +659,7 @@ func _process(delta: float) -> void:
 		(cues[cue_i][2] as Callable).call()
 		cue_i += 1
 	_grow_babies()
+	_update_camera_layer()
 	for h in holds:
 		var p = h[0]
 		if t < h[2] and p.target == h[1] and p.hover > 0.0:
@@ -709,12 +679,35 @@ func _process(delta: float) -> void:
 		done = true
 		print("REEL DONE t=%.2f moonflowers=%.0f%% gen=%.1f frames=%d" % [t, stats.moon_frac * 100.0, stats.gen, frame_i])
 		if frames_dir != "":
-			# the first saved frame shows the reel at t = 1/30 s, so sounds shift by that much
 			var f := FileAccess.open(frames_dir.path_join("sounds.json"), FileAccess.WRITE)
-			f.store_string(JSON.stringify({"fps": 30, "first_frame_t": 1.0 / 30.0, "starts": starts, "sounds": sound_log}))
+			f.store_string(JSON.stringify({"fps": 30, "first_frame_t": 0.0, "starts": [], "sounds": sound_log}))
 			f.close()
 			RenderingServer.frame_post_draw.disconnect(_save_frame)
 		get_tree().quit()
+
+
+func _update_camera_layer() -> void:
+	in_cam = false
+	for r in cam_ranges:
+		if t >= float(r[0]) and t < float(r[1]):
+			in_cam = true
+	cam_layer.visible = in_cam
+	sticker_root.visible = not in_cam
+	if not in_cam or cam_dir == "":
+		return
+	var n := int(round(t * 30.0))
+	if n == cam_shown:
+		return
+	var path := cam_dir.path_join("f%05d.jpg" % n)
+	if not FileAccess.file_exists(path):
+		return
+	var img := Image.load_from_file(path)
+	if cam_tex == null:
+		cam_tex = ImageTexture.create_from_image(img)
+		cam_rect.texture = cam_tex
+	else:
+		cam_tex.update(img)
+	cam_shown = n
 
 
 func _resort() -> void:
@@ -804,7 +797,8 @@ func _update_slides() -> void:
 		s.value = lerpf(sl.from, sl.to, e)
 		if absf(s.value - sl.last) >= maxf(s.step, 0.5) * 2.0:
 			sl.last = s.value
-			play("click", -8.0)
+			if int(s.value) % 4 == 0:
+				play("click")
 	slides = slides.filter(func(sl) -> bool: return t - sl.t0 < sl.dur + 0.1)
 
 
@@ -955,7 +949,9 @@ func squiggle(getter: Callable, hold: float, pad := 8.0) -> void:
 		var r := 1.0 + 0.045 * sin(3.0 * a + ph1) + 0.03 * sin(7.0 * a + ph2) + 0.08 * (u - 0.5)
 		pts.append(Vector2(cos(a), sin(a)) * r)
 	squiggles.append({"get": getter, "t0": t, "hold": hold, "pts": pts, "pad": pad, "tilt": rng.randf_range(-0.2, 0.2), "flat": false})
-	play("scribble", -2.0)
+	if t - last_scribble > 5.0:   # not every circle squeaks
+		last_scribble = t
+		play("scribble")
 
 
 func _draw_squiggles() -> void:
@@ -1067,10 +1063,8 @@ func sticker(text: String, anchor: Variant, until: float, opts := {}) -> void:
 	stickers.append(s)
 	_place(s)
 	s.scale = Vector2.ZERO
-	if not opts.get("quiet", false):
-		play("pop", -3.0)
-	else:
-		play("pop", -9.0)
+	if opts.get("sound", false):
+		play("pop")
 
 
 func _place(s: Sticker) -> void:
@@ -1105,11 +1099,12 @@ func _update_stickers() -> void:
 #  HUD: captions, fast-forward badge, moonflower meter, title, fade
 # --------------------------------------------
 func _draw_hud() -> void:
-	_draw_squiggles()
-	if ff_alpha > 0.0:
-		_draw_ff()
-	if meter_alpha > 0.0:
-		_draw_meter()
+	if not in_cam:
+		_draw_squiggles()
+		if ff_alpha > 0.0:
+			_draw_ff()
+		if meter_alpha > 0.0:
+			_draw_meter()
 	_draw_caption()
 
 
@@ -1170,7 +1165,7 @@ func _draw_meter() -> void:
 	box.set_corner_radius_all(18)
 	box.anti_aliasing = true
 	hud.draw_style_box(box, r)
-	hud.draw_string(font_cap, r.position + Vector2(16, 26), "🌙 moonflowers", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.9, 1.0, a))
+	hud.draw_string(font_cap, r.position + Vector2(16, 26), "moonflowers", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.9, 1.0, a))
 	var pct := "%d%%" % int(round(meter_val * 100.0))
 	var pw := font_pill.get_string_size(pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	hud.draw_string(font_pill, r.position + Vector2(r.size.x - 16 - pw, 27), pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 1, 1, a))
@@ -1225,15 +1220,20 @@ func _save_frame() -> void:
 	frame_i += 1
 
 
+const SOUND_DB := {"pop": -16.0, "boop": -13.0, "whoosh": -15.0, "scribble": -15.0, "ffwd": -11.0,
+	"slowdown": -12.0, "click": -20.0, "chime": -7.0, "sparkle": -14.0, "ding": -9.0}
+
+
 func play(name: String, db := 0.0) -> void:
+	db += SOUND_DB.get(name, -10.0)
 	if frames_dir != "":
 		# recording: log it for the offline mix instead of playing it out loud
-		sound_log.append([t, name, db - 4.0, rng.randf_range(0.96, 1.05)])
+		sound_log.append([t, name, db, rng.randf_range(0.96, 1.05)])
 		return
 	for p in players:
 		if not p.playing:
 			p.stream = sfx[name]
-			p.volume_db = db - 4.0
+			p.volume_db = db
 			p.pitch_scale = rng.randf_range(0.96, 1.05)
 			p.play()
 			return

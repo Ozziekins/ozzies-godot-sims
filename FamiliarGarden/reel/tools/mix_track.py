@@ -1,7 +1,8 @@
 """Builds the reel's audio from the sound log the reel writes (sounds.json):
 every effect at its exact time, gain and pitch. Optionally lays scratch voice
-lines (l01.wav...) on top at each line's start, for a pacing guide.
-Usage: python3 mix_track.py <sounds.json> <sfx dir> <seconds> <out.wav> [vo dir]"""
+lines (l01.wav...) on top at each line's start, for a pacing guide, or a whole
+recorded voice-over (a .wav) from time 0.
+Usage: python3 mix_track.py <sounds.json> <sfx dir> <seconds> <out.wav> [vo dir | voice.wav]"""
 import array, json, math, sys, wave
 
 RATE = 48000
@@ -52,7 +53,10 @@ for i, (t, name, db, pitch) in enumerate(log["sounds"]):
     pan = ((i * 37) % 9 - 4) / 18.0          # a little stereo spread
     place(smp, rate, t - shift, 10 ** (db / 20.0), pitch, pan)
 
-if vo_dir:
+if vo_dir and vo_dir.endswith(".wav"):
+    rate, smp = load(vo_dir)
+    place(smp, rate, 0.0, 1.0)
+elif vo_dir:
     for i, start in enumerate(log["starts"]):
         rate, smp = load(f"{vo_dir}/l{i + 1:02d}.wav")
         place(smp, rate, start - shift, 0.9)
