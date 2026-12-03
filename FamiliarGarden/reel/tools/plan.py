@@ -11,8 +11,10 @@ import array, json, math, sys, wave
 
 voice_path, words_path, out_dir = sys.argv[1:4]
 FPS = 30
-MAX_PAUSE = 0.30        # a pause longer than this is cut down...
-PAD = 0.12              # ...keeping this much air either side of the speech
+MAX_PAUSE = 0.55        # only pauses longer than this are cut down...
+TAIL = 0.22             # ...keeping this much after a word (soft endings like "picky")
+HEAD = 0.13             # ...and this much before the next one
+MIN_CUT = 0.25          # never remove a sliver shorter than this (it sounds like a glitch)
 
 # ---------------------------------------------------------------- audio
 w = wave.open(voice_path, "rb")
@@ -86,8 +88,8 @@ while j < n:
     while k < n and not speech[k]:
         k += 1
     a, b = j / 100.0, k / 100.0
-    if b - a > MAX_PAUSE and k < n:
-        cut0, cut1 = a + PAD, b - PAD
+    if b - a > MAX_PAUSE and k < n and (b - HEAD) - (a + TAIL) >= MIN_CUT:
+        cut0, cut1 = a + TAIL, b - HEAD
         if not any(cut0 + 0.3 < s < cut1 - 0.3 for s in starts):
             keep.append([cur, cut0])
             cur = cut1
@@ -178,9 +180,77 @@ for a, b in keep:
         elif q > n_s - FADE:
             g = (n_s - q) / FADE
         out.append(int(seg[q] * g))
-peak = max(1, max(abs(x) for x in out))
-k = 0.89 * 32767 / peak
-out = array.array("h", (int(x * k) for x in out))
+# ---------------------------------------------------------------- voice clean-up
+x = [v / 32768.0 for v in out]
+
+# 1) high-pass at 90 Hz: removes the low thump of breath and plosives hitting the mic
+def biquad_hp(sig, f0, q=0.707):
+    w0 = 2 * math.pi * f0 / RATE
+    al = math.sin(w0) / (2 * q)
+    cw = math.cos(w0)
+    b0, b1, b2 = (1 + cw) / 2, -(1 + cw), (1 + cw) / 2
+    a0, a1, a2 = 1 + al, -2 * cw, 1 - al
+    b0, b1, b2, a1, a2 = b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0
+    y = [0.0] * len(sig)
+    x1 = x2 = y1 = y2 = 0.0
+    for i, v in enumerate(sig):
+        o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2, x1, y2, y1 = x1, v, y1, o
+        y[i] = o
+    return y
+x = biquad_hp(x, 90.0)
+
+# 2) breath softener: between phrases (no speech) the level drops by 14 dB,
+#    opening 40 ms before speech so no word onset is clipped
+hop = RATE // 100
+lv = []
+for i in range(0, len(x), hop):
+    c = x[i:i + hop:4]
+    lv.append(10 * math.log10(sum(v * v for v in c) / max(len(c), 1) * 32768.0 ** 2 + 1.0))
+sp = [l > thr for l in lv]
+i = 0
+while i < len(sp):                      # blips under 0.15 s (breaths, clicks) are not speech
+    if sp[i]:
+        k2 = i
+        while k2 < len(sp) and sp[k2]:
+            k2 += 1
+        if k2 - i < 15:
+            for q2 in range(i, k2):
+                sp[q2] = False
+        i = k2
+    else:
+        i += 1
+open_ = [False] * len(sp)
+for i, v in enumerate(sp):
+    if v:
+        for q2 in range(max(0, i - 4), min(len(sp), i + 13)):   # 40 ms before, 120 ms after
+            open_[q2] = True
+floor_gain = 10 ** (-14 / 20)
+g = 1.0
+gains = []
+for v in open_:
+    target = 1.0 if v else floor_gain
+    g += (target - g) * (0.6 if target > g else 0.12)       # fast open, gentle close
+    gains.append(g)
+for i in range(len(x)):
+    j2 = i // hop
+    j3 = min(j2 + 1, len(gains) - 1)
+    f = (i % hop) / hop
+    x[i] *= gains[j2] * (1 - f) + gains[j3] * f
+
+# 3) gentle levelling: 2.5:1 above -20 dBFS (RMS over 30 ms), then normalise
+env = 0.0
+att, rel = math.exp(-1 / (0.005 * RATE)), math.exp(-1 / (0.15 * RATE))
+thr_lin = 10 ** (-20 / 20)
+for i, v in enumerate(x):
+    a2v = v * v
+    env = att * env + (1 - att) * a2v if a2v > env else rel * env + (1 - rel) * a2v
+    lvl = math.sqrt(env)
+    if lvl > thr_lin:
+        x[i] = v * (thr_lin * (lvl / thr_lin) ** (1 / 2.5)) / lvl
+peak = max(1e-9, max(abs(v) for v in x))
+k = 0.89 / peak
+out = array.array("h", (int(max(-1.0, min(1.0, v * k)) * 32767) for v in x))
 ow = wave.open(f"{out_dir}/voice_cut.wav", "wb")
 ow.setnchannels(1)
 ow.setsampwidth(2)

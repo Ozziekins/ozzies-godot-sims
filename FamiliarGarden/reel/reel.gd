@@ -269,7 +269,7 @@ func _build_cues() -> void:
 	at(W(22), func() -> void:
 		play("whoosh")
 		cam_go(CENTER, 1.0, 1.2))
-	at(W(26), func() -> void: sticker("the bugs run the dating app", Vector2(360, 260), W(35, 0.2), {"pill": true, "fill": BLUSH, "rot": 0.05}))
+	at(W(26), func() -> void: sticker("pollinator approved only", Vector2(360, 260), W(35, 0.2), {"pill": true, "fill": BLUSH, "rot": 0.05}))
 
 	# 1 · the genome card
 	at(W(35), func() -> void:
