@@ -33,6 +33,7 @@ var panel: PanelContainer
 var chart: Control
 var stats_label: Label
 var value_labels := {}
+var sliders := {}
 var last_stats := {}
 var body_font: Font
 var title_font: Font
@@ -128,6 +129,7 @@ func _slider_row(s: Array) -> Control:
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(val)
 	value_labels[key] = val
+	sliders[key] = slider
 	_show_value(key, slider.value)
 	slider.value_changed.connect(func(x: float) -> void:
 		main.settings[key] = x

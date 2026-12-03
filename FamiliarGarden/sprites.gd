@@ -4,6 +4,7 @@ class_name Sprites
 extends RefCounted
 
 const S := 72  # canvas size (px)
+static var res := 1  # supersampling: the reel's close-ups set this to 3
 
 
 static func sd_circle(p: Vector2, c: Vector2, r: float) -> float:
@@ -52,11 +53,12 @@ static func sd_heart(p: Vector2) -> float:
 ## layers: Array of [Callable(p) -> sdf, Color]. glow_from: how many of the
 ## first layers form the silhouette that gets a soft halo.
 static func paint(size: int, layers: Array, glow_color: Color, glow_from: int) -> ImageTexture:
-	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var half := size / 2.0
-	for y in size:
-		for x in size:
-			var p := Vector2(x + 0.5 - half, y + 0.5 - half)
+	var px := size * res
+	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
+	var half := px / 2.0
+	for y in px:
+		for x in px:
+			var p := Vector2(x + 0.5 - half, y + 0.5 - half) / res
 			var col := Color(0, 0, 0, 0)
 			var sil := 1e9
 			for i in layers.size():
@@ -68,7 +70,7 @@ static func paint(size: int, layers: Array, glow_color: Color, glow_from: int) -
 			for layer in layers:
 				var d: float = layer[0].call(p)
 				var c: Color = layer[1]
-				var a: float = clampf(0.5 - d, 0.0, 1.0) * c.a
+				var a: float = clampf(0.5 - d * res, 0.0, 1.0) * c.a
 				if a <= 0.0:
 					continue
 				var out_a := a + col.a * (1.0 - a)

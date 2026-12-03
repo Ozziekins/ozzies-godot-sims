@@ -43,6 +43,23 @@ Then try to breed a **moonflower**.
 | **F** · **M** | fullscreen · move to the next screen (projector) |
 | **[ ]** | dim / brighten |
 
+## Reel mode 🎬
+`-- --reel` plays a scripted 1:39 reel of the garden: the camera zooms to whatever the
+voice-over is talking about, a pink marker circles it, captions run along the bottom, stickers
+pop in with little sound effects, and time fast-forwards through natural selection and gene flow.
+The voice-over lines live in `reel/reel.gd` (`LINES`), and the captions double as a teleprompter.
+
+Record it at 1080p and turn it into an .mp4 (macOS; no ffmpeg needed):
+```
+Godot --path . --always-on-top --resolution 1920x1080 --fixed-fps 30 -- --reel --reel-frames=/tmp/reel
+python3 reel/tools/mix_track.py /tmp/reel/sounds.json reel/sfx 99 /tmp/reel.wav
+swiftc -swift-version 5 -O reel/tools/encode.swift -o /tmp/encode
+/tmp/encode /tmp/reel 30 /tmp/reel.wav reel.mp4
+```
+The sound effects are synthesized by `reel/tools/make_sfx.py` (no samples). To stage the shots,
+the reel sends each pollinator to a flower it already prefers and picks a random seed for the
+cross that gives the textbook 1 in 4 moonflowers; everything else is the normal simulation.
+
 ## Files
 | File | |
 |---|---|
@@ -52,6 +69,7 @@ Then try to breed a **moonflower**.
 | `flower.gdshader` | each flower drawn on the GPU from its genes |
 | `sprites.gd` | bee, moth and hummingbird, painted from shapes at startup |
 | `vignette.gdshader` | soft black edges for the wall |
+| `reel/` | reel mode: the scripted director (`reel.gd`), sound effects, mixer and encoder |
 
 Experiments without a window: `Godot --headless --path . --quit-after 24000 -- --log --set=warp:6,moth:25,bee:0,hummingbird:0`
 Screenshots: `Godot --path . --always-on-top --resolution 1280x720 -- --capture=/some/dir --every=1200 --frames=6000 [--hud]`

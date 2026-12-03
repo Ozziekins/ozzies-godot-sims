@@ -55,6 +55,9 @@ var capture_every := 600
 var capture_frames := 0
 var capture_hud := false
 var log_mode := false
+var reel_mode := false          # --reel: a scripted, recorded reel (see reel/reel.gd)
+var reel_seed := 11
+var announce := true            # pop "a moonflower bloomed!" (off during fast-forwards)
 var next_log := 0.0
 var frame_count := 0
 
@@ -108,6 +111,9 @@ class Familiar:
 # --------------------------------------------
 func _ready() -> void:
 	_parse_args()
+	if reel_mode:
+		seed(reel_seed)
+		Sprites.res = 3
 	for k in KINDS:
 		tex[k] = [_sprite(k, true), _sprite(k, false)]
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -148,6 +154,8 @@ func _ready() -> void:
 
 	var sys := SystemFont.new()
 	sys.font_names = PackedStringArray(["Avenir Next", "Helvetica Neue"])
+	if reel_mode:
+		sys.multichannel_signed_distance_field = true   # crisp when the camera zooms in
 	font = sys
 	card_box.bg_color = Color(0.07, 0.04, 0.1, 0.9)
 	card_box.border_color = Color(0.85, 0.75, 1.0, 0.4)
@@ -161,6 +169,11 @@ func _ready() -> void:
 	if capture_dir != "":
 		ui.visible = capture_hud
 	reset_garden()
+	if reel_mode:
+		ui.visible = false
+		var reel = load("res://reel/reel.gd").new()
+		add_child(reel)
+		reel.setup(self)
 
 
 func _sprite(kind: String, up: bool) -> ImageTexture:
@@ -187,6 +200,10 @@ func _parse_args() -> void:
 				capture_hud = true
 			"--log":
 				log_mode = true
+			"--reel":
+				reel_mode = true
+			"--reel-seed":
+				reel_seed = val.to_int()
 			"--set":
 				for pair in val.split(","):
 					var k := pair.get_slice(":", 0)
@@ -300,9 +317,10 @@ func step(dt: float) -> void:
 			f.announced = true
 			if f.g.moon:
 				moonflowers_bloomed += 1
-				pop_text(f.pos + Vector2(0, -34), "a moonflower bloomed!", Color(0.85, 0.9, 1.0), 2.5)
-				for i in 8:
-					sparkle(f.pos, Color(0.85, 0.9, 1.0))
+				if announce:
+					pop_text(f.pos + Vector2(0, -34), "a moonflower bloomed!", Color(0.85, 0.9, 1.0), 2.5)
+					for i in 8:
+						sparkle(f.pos, Color(0.85, 0.9, 1.0))
 		if f.age >= f.life and not f.dead:
 			f.dead = true
 			set_seed(f)
@@ -567,12 +585,26 @@ func _draw() -> void:
 
 
 func _draw_overlay() -> void:
-	if selected == null or not ui.visible:
+	if selected == null or (not ui.visible and not reel_mode):
 		return
 	var f := selected
-	var r := f.radius() * 1.25 + 4.0
-	overlay.draw_arc(f.pos, r, 0, TAU, 48, Color(1, 1, 1, 0.7), 1.5, true)
+	var card := card_layout(f)
+	overlay.draw_arc(f.pos, card.ring, 0, TAU, 48, Color(1, 1, 1, 0.7), 1.5, true)
+	overlay.draw_style_box(card_box, card.rect)
+	var lines: Array = card.lines
+	var rects: Array = card.line_rects
+	var pos: Vector2 = card.rect.position
+	for i in lines.size():
+		var l: Array = lines[i]
+		var size: int = l[2]
+		var y: float = (rects[i] as Rect2).position.y + 2.0
+		overlay.draw_string(font, Vector2(pos.x + 12, y + font.get_ascent(size)), l[0], HORIZONTAL_ALIGNMENT_LEFT, card.rect.size.x - 20, size, l[1])
 
+
+## Where the genome card sits (world coords): its rect, its text lines and one
+## rect per line, so the reel can circle a single line.
+func card_layout(f: Flower) -> Dictionary:
+	var r := f.radius() * 1.25 + 4.0
 	var g := f.g
 	var lines := [
 		["Flower #%d · generation %d" % [f.id, g.gen], Color(1.0, 0.9, 0.98), 15],
@@ -594,12 +626,13 @@ func _draw_overlay() -> void:
 	if pos.x + w > W - 8:
 		pos.x = f.pos.x - r - 14 - w
 	pos.y = clampf(pos.y, 8, H - h - 8)
-	overlay.draw_style_box(card_box, Rect2(pos, Vector2(w, h)))
+	var rects := []
 	var y := pos.y + 10.0
 	for l in lines:
 		var size: int = l[2]
-		overlay.draw_string(font, Vector2(pos.x + 12, y + font.get_ascent(size)), l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 20, size, l[1])
+		rects.append(Rect2(pos.x + 8, y - 2, w - 16, size + 6))
 		y += size + 6.0
+	return {"rect": Rect2(pos, Vector2(w, h)), "ring": r, "lines": lines, "line_rects": rects}
 
 
 # --------------------------------------------
@@ -686,7 +719,7 @@ func flower_at(p: Vector2) -> Flower:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if capture_dir != "" or log_mode:
+	if capture_dir != "" or log_mode or reel_mode:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		var m := get_global_mouse_position()
