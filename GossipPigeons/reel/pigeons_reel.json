@@ -1,8 +1,48 @@
 {
   "fix": {},
-  "highlight": ["gossip", "rumour", "boat", "colour", "terrible", "Lindsay", "married", "1964", "Daley",
-                "spreading", "over it", "old news", "bored", "drama", "nowhere", "divorced", "crying",
-                "six times faster", "wanderlust", "original"],
-  "camera": [["START", "gossip"], ["which is a very different", "story"], ["so rumours don't die", "relatable"],
-             ["and that's not just", "more fun"], ["anyway", "END"]]
+  "highlight": [
+    "gossip",
+    "rumour",
+    "honey",
+    "colour",
+    "terrible",
+    "married",
+    "two hundred",
+    "1964",
+    "Kendall",
+    "spreading",
+    "over it",
+    "old news",
+    "bored",
+    "drama",
+    "nowhere",
+    "divorced",
+    "six times faster",
+    "wanderlust",
+    "original",
+    "death's-head hawkmoth",
+    "hawkmoth"
+  ],
+  "camera": [
+    [
+      "START",
+      "gossip"
+    ],
+    [
+      "which is a very different",
+      "story"
+    ],
+    [
+      "so rumours don't die",
+      "relatable"
+    ],
+    [
+      "and that's not just",
+      "more fun"
+    ],
+    [
+      "and the wildest",
+      "END"
+    ]
+  ]
 }

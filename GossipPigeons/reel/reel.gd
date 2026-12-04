@@ -23,9 +23,9 @@ const CENTER := Vector2(360, 640)
 const TOP := 150.0               # keep clear of Instagram's top bar
 
 # The real chain of mishearings the mutation engine produced from the first rumour
-const CHAIN := ["Linda bought a boat", "Lindsay sold a boat", "Lindsay married a boat",
-	"Lindsay married a boat while crying", "Lindsay married a boat while CRYING",
-	"Lindsay divorced a boat while CRYING"]
+const CHAIN := ["a moth stole the bees' honey", "a moth married the bees' honey",
+	"two moth married the bees' honey", "two hundred moth married the bees' honey",
+	"two hundred moth divorced the bees' honey"]
 
 var main: Node2D
 var layer: CanvasLayer
@@ -271,8 +271,8 @@ func _build_cues() -> void:
 
 	# 1 · start a rumour
 	var rumour := P("rumour")
-	var linda := P("linda", rumour)
-	var boat := P("boat", linda)
+	var linda := P("moth", rumour)
+	var boat := P("honey", linda)
 	at(W(rumour), func() -> void:
 		main.ui.visible = true
 		var row: Control = main.ui.entry.get_parent()
@@ -301,12 +301,13 @@ func _build_cues() -> void:
 		cam_go(CENTER, 1.0, 1.4))
 
 	# 2 · terrible listeners
-	var lindsay := P("lindsay")
+	var lindsay := P("married")
 	at(W(P("terrible")), func() -> void: warp_go(1.0, 0.5))
-	at(W(lindsay, -0.4), func() -> void: _stage_bubble(2))
+	at(W(lindsay, -0.4), func() -> void: _stage_bubble(3))
 	at(W(lindsay, -0.2), func() -> void: cam_fit(_bubble_frame(), 0.7, 2.6))
 	at(W(lindsay), func() -> void: squiggle(_bubble_rect(), 3.0, 6.0))
-	at(W(P("married", lindsay)), func() -> void: sticker("bought → married", Vector2(360, 260), W(lindsay, 3.2), {"pill": true, "fill": BLUSH, "rot": -0.04}))
+	at(W(lindsay), func() -> void: sticker("stole → married", Vector2(360, 260), W(lindsay, 1.6), {"pill": true, "fill": BLUSH, "rot": -0.04}))
+	at(W(P("two hundred", lindsay)), func() -> void: sticker("1 moth → 200", Vector2(360, 260), W(lindsay, 3.6), {"pill": true, "fill": LILAC, "rot": 0.04}))
 
 	# 3 · Daley-Kendall and the graph
 	var dk := P("1964")
@@ -347,7 +348,7 @@ func _build_cues() -> void:
 		ui_zoom(Rect2(), 1.0, 0.3)
 		main.ui.visible = false
 		warp_go(1.0, 0.3)
-		_stage_bubble(5)
+		_stage_bubble(4)
 		cam_fit(_bubble_frame(), 0.6, 2.6))
 	at(W(divorced), func() -> void: squiggle(_bubble_rect(), 2.6, 6.0))
 
@@ -472,7 +473,7 @@ func _rekindle() -> void:
 		if p.flying or p.pos.y < 200:
 			continue
 		if rng.randf() < 0.15:
-			p.version = chain[3 + n % 2]
+			p.version = chain[2 + n % 2]
 			p.state = 1
 			p.talk_timer = rng.randf_range(0.2, 1.5)
 			n += 1
@@ -491,7 +492,7 @@ func _stage_interview():
 		if d < best_d:
 			best_d = d
 			best = p
-	best.version = chain[5]
+	best.version = chain[4]
 	best.state = 1
 	best.heard_from = (main.pigeons[rng.randi() % main.pigeons.size()] as Object).id
 	return best
