@@ -22,10 +22,11 @@ const RS := 1.5                  # rendered at 1.5x: 1080x1920
 const CENTER := Vector2(360, 640)
 const TOP := 150.0               # keep clear of Instagram's top bar
 
-# The real chain of mishearings the mutation engine produced from the first rumour
-const CHAIN := ["a moth stole the bees' honey", "a moth married the bees' honey",
-	"two moth married the bees' honey", "two hundred moth married the bees' honey",
-	"two hundred moth divorced the bees' honey"]
+# The chain of mishearings shown in the reel, matched to the voice-over (the
+# mutation engine knows these sound-alikes too: moth -> marmot, stole -> rode ...)
+const CHAIN := ["a moth stole the bees' honey", "a moth rode the bees' honey",
+	"a marmot rode the bees' honey", "a marmot drove the bees' money",
+	"marmots drove with the bees' money", "a month ago Lenny drove the big Honda"]
 
 var main: Node2D
 var layer: CanvasLayer
@@ -98,6 +99,28 @@ var frames_dir := ""            # --reel-frames=DIR: save 1080x1920 PNGs + a sou
 var frame_i := 0
 var sound_log: Array = []
 var plan_path := ""
+var media_dir := ""             # --reel-media=DIR: kendall.png, paper_p1/p3.png + .json (see README)
+var media: Node2D
+var photo_rim: Node2D
+var photo: Node2D
+var cards: Node2D
+var tex_kendall: Texture2D
+var pages: Array = []           # [{tex, marks: [[rect, ...] per phrase]}]
+var dk_card_t0 := -100.0        # the Daley-Kendall card and photo
+var dk_photo_t0 := -100.0
+var dk_t1 := -100.0
+var paper_t0 := -100.0          # the 2018 paper
+var paper_t1 := -100.0
+var paper_page := 0
+var paper_prev_page := -1
+var paper_switch_t0 := -100.0
+var paper_view := Rect2()
+var paper_from_view := Rect2()
+var paper_view_t0 := -100.0
+var paper_marks: Array = []     # [page, phrase, t0, dur]
+var font_serif: SystemFont
+var font_serif_b: SystemFont
+var font_serif_i: SystemFont
 
 
 # --------------------------------------------
@@ -115,6 +138,8 @@ func setup(m: Node2D) -> void:
 			plan_path = a.get_slice("=", 1)
 		if a.begins_with("--reel-camera="):
 			cam_dir = a.get_slice("=", 1)
+		if a.begins_with("--reel-media="):
+			media_dir = a.get_slice("=", 1)
 	if frames_dir != "":
 		DirAccess.make_dir_recursive_absolute(frames_dir)
 		RenderingServer.frame_post_draw.connect(_save_frame)
@@ -153,6 +178,18 @@ func setup(m: Node2D) -> void:
 	layer.layer = 20
 	layer.scale = Vector2(RS, RS)
 	add_child(layer)
+	media = Node2D.new()
+	media.draw.connect(_draw_dim)
+	layer.add_child(media)
+	photo_rim = Node2D.new()
+	photo_rim.draw.connect(_draw_photo.bind(true))
+	media.add_child(photo_rim)
+	photo = Node2D.new()
+	photo.draw.connect(_draw_photo.bind(false))
+	media.add_child(photo)
+	cards = Node2D.new()
+	cards.draw.connect(_draw_cards)
+	media.add_child(cards)
 	hud = Node2D.new()
 	hud.draw.connect(_draw_hud)
 	layer.add_child(hud)
@@ -166,6 +203,12 @@ func setup(m: Node2D) -> void:
 	font_pill = _font(["Avenir Next"], 800)
 	mat_white = _silhouette(Color.WHITE)
 	mat_shadow = _silhouette(Color(0.05, 0.0, 0.08, 0.45))
+	photo_rim.material = mat_white
+	font_serif = _font(["Georgia", "Times New Roman"], 400)
+	font_serif_b = _font(["Georgia", "Times New Roman"], 700)
+	font_serif_i = _font(["Georgia", "Times New Roman"], 400)
+	font_serif_i.font_italic = true
+	_load_media()
 
 	for n in ["pop", "boop", "whoosh", "scribble", "ffwd", "slowdown", "click", "chime", "sparkle", "ding"]:
 		sfx[n] = load("res://reel/sfx/%s.wav" % n)
@@ -258,8 +301,7 @@ func _build_cues() -> void:
 		var v = main.make_version(text, prev, 1.0 if prev else 0.0)
 		chain.append(v)
 		prev = v
-	for i in CHAIN.size() - 1:
-		main.forced[CHAIN[i]] = CHAIN[i + 1]
+	_unlock(0)
 
 	# 0 · intro on camera; the city waits, wide
 	at(-0.1, func() -> void:
@@ -268,15 +310,28 @@ func _build_cues() -> void:
 		cam_z = 1.0
 		main.ui.visible = true)    # lay the panel out once, hidden behind the intro
 	at(0.3, func() -> void: main.ui.visible = false)
+	var city := P("city of pigeons")
+	at(W(city), func() -> void:
+		cam_pos = Vector2(360, 600)
+		cam_z = 1.25
+		cam_go(CENTER, 1.0, 3.0))
+	var hood := P("neighbours")
+	at(W(hood, -0.4), func() -> void:
+		var pair: Array = _neighbours()
+		cam_go(pair[0], 2.2, 1.2)
+		squiggle(_pigeon_rect(pair[0]), 1.6, 6.0))
 
-	# 1 · start a rumour
+	# 1 · start a rumour (or: spill the tea)
 	var rumour := P("rumour")
 	var linda := P("moth", rumour)
 	var boat := P("honey", linda)
 	at(W(rumour), func() -> void:
+		cam_go(CENTER, 1.0, 0.6)
 		main.ui.visible = true
 		var row: Control = main.ui.entry.get_parent()
 		ui_zoom(row.get_global_rect().grow(16.0), 2.0, 0.7))
+	var tea := P("spill the tea")
+	at(W(tea), func() -> void: sticker("spill the tea", Vector2(360, 790), W(linda, 0.4), {"pill": true, "fill": BUTTER, "rot": -0.05, "sound": true, "size": 32}))
 	at(W(linda), func() -> void:
 		typing = CHAIN[0]
 		typing_t0 = t
@@ -291,8 +346,8 @@ func _build_cues() -> void:
 		_start_chain_at(origin)
 		cam_go(origin, 2.6, 0.8))
 	var knows := P("one pigeon knows")
-	at(W(knows), func() -> void: squiggle(_pigeon_rect(origin), 2.0, 6.0))
-	var tells := P("tells", linda + 3)
+	at(W(knows), func() -> void: squiggle(_pigeon_rect(origin), 1.6, 6.0))
+	var tells := P("tells", knows)
 	at(W(tells), func() -> void:
 		cam_go(origin, 1.5, 1.6)
 		warp_go(2.0, 0.6))
@@ -300,76 +355,133 @@ func _build_cues() -> void:
 	at(W(colour), func() -> void:
 		cam_go(CENTER, 1.0, 1.4))
 
-	# 2 · terrible listeners
-	var lindsay := P("married")
+	# 2 · terrible listeners: stole -> rode, moth -> marmot
 	at(W(P("terrible")), func() -> void: warp_go(1.0, 0.5))
-	at(W(lindsay, -0.4), func() -> void: _stage_bubble(3))
-	at(W(lindsay, -0.2), func() -> void: cam_fit(_bubble_frame(), 0.7, 2.6))
-	at(W(lindsay), func() -> void: squiggle(_bubble_rect(), 3.0, 6.0))
-	at(W(lindsay), func() -> void: sticker("stole → married", Vector2(360, 260), W(lindsay, 1.6), {"pill": true, "fill": BLUSH, "rot": -0.04}))
-	at(W(P("two hundred", lindsay)), func() -> void: sticker("1 moth → 200", Vector2(360, 260), W(lindsay, 3.6), {"pill": true, "fill": LILAC, "rot": 0.04}))
+	at(W(P("retold")), func() -> void: _unlock(1))
+	var rode := P("rode")
+	at(W(rode, -0.9), func() -> void:
+		_stage_bubble(1)
+		cam_fit(_bubble_frame(), 0.7, 2.6))
+	at(W(rode), func() -> void:
+		squiggle(_bubble_rect(), 1.4, 6.0)
+		sticker("stole → rode", Vector2(360, 250), W(rode, 1.4), {"pill": true, "fill": BLUSH, "rot": -0.04}))
+	var marmot := P("marmot", rode)
+	at(W(marmot, -0.9), func() -> void:
+		_unlock(2)
+		_stage_bubble(2)
+		cam_fit(_bubble_frame(), 0.6, 2.6))
+	at(W(marmot), func() -> void:
+		squiggle(_bubble_rect(), 1.8, 6.0)
+		sticker("moth → marmot", Vector2(360, 250), W(marmot, 2.2), {"pill": true, "fill": LILAC, "rot": 0.04}))
+	var story := P("different story")
+	at(W(story, -0.4), func() -> void:
+		cam_go(CENTER, 1.0, 1.2)
+		warp_go(2.0, 0.8))
 
-	# 3 · Daley-Kendall and the graph
-	var dk := P("1964")
+	# 3 · Daley-Kendall: the man and his model, side by side
+	var cool := P("cool bit")
+	at(W(cool), func() -> void: sticker("nerd alert", Vector2(360, 300), W(P("mathematical"), -0.1), {"pill": true, "fill": MINT, "rot": -0.04, "sound": true}))
+	var maths := P("mathematical")
+	var dk := P("daley", maths)
+	var pair := P("pairwise", dk)
+	var each := P("each pigeon is", maths)
+	dk_card_t0 = W(maths)
+	dk_photo_t0 = W(dk)
+	dk_t1 = W(each, -0.3)
+	at(W(maths), func() -> void: warp_go(1.0, 0.5))
+	at(W(P("1964", maths)), func() -> void: squiggle(func() -> Rect2: return _dk_rect("year"), 1.6, 5.0))
 	at(W(dk), func() -> void:
+		play("pop")
+		sticker("D. G. Kendall", func() -> Vector2: return _dk_photo_rect().position + Vector2(_dk_photo_rect().size.x * 0.5, -6), dk_t1, {"pill": true, "fill": BLUSH, "rot": -0.05, "size": 20}))
+	at(W(pair), func() -> void: squiggle(func() -> Rect2: return _dk_rect("rules"), dk_t1 - W(pair) - 0.2, 6.0))
+
+	# 4 · the graph: the three kinds of pigeon
+	at(W(each, -0.3), func() -> void:
 		cam_go(CENTER, 1.0, 0.6)
 		main.ui.visible = true
 		ui_zoom(_chart_area(), minf(2.3, (VW - 20.0) / _chart_area().size.x), 0.8))
-	at(W(P("kendal", dk)), func() -> void: sticker("Daley & Kendall, Nature, 1964", Vector2(360, 230), W(P("hasn't"), 0.0), {"pill": true, "fill": MINT, "rot": -0.03, "size": 21}))
-	at(W(P("hasn't")), func() -> void: squiggle(_chart_rect(Rect2(70, 0, 80, 14)), 1.4, 3.0))
-	at(W(P("spreading", dk)), func() -> void: squiggle(_chart_rect(Rect2(152, 0, 58, 14)), 1.4, 3.0))
-	at(W(P("over it", dk)), func() -> void: squiggle(_chart_rect(Rect2(212, 0, 34, 14)), 1.6, 3.0))
-	var spreaders := P("spreaders")
-	at(W(spreaders), func() -> void: squiggle(_spreader_peak_rect(), W(P("old news"), 0.0) - W(spreaders), 4.0))
-	var old := P("old news")
-	at(W(old, -0.6), func() -> void:
-		ui_zoom(Rect2(), 1.0, 0.3)
-		main.ui.visible = false
-		var pair: Array = _stage_old_news()
-		cam_go(pair[1], 2.6, 0.6))
+	at(W(P("hasn't", each)), func() -> void: squiggle(_chart_rect(Rect2(70, 0, 80, 14)), 1.4, 3.0))
+	at(W(P("spreading", each)), func() -> void: squiggle(_chart_rect(Rect2(152, 0, 58, 14)), 1.2, 3.0))
+	at(W(P("over it", each)), func() -> void: squiggle(_chart_rect(Rect2(212, 0, 34, 14)), 1.6, 3.0))
 
-	# 4 · more drama, the leaderboard, the winner
-	var drama := P("drama", old)
-	at(W(drama, -0.3), func() -> void:
+	# 5 · more drama, the leaderboard, the winner
+	var juicier := P("juicier")
+	at(W(juicier, -0.5), func() -> void:
+		_unlock(4)
+		ui_zoom(Rect2(), 1.0, 0.01)
 		_rekindle()
-		cam_go(CENTER, 1.0, 0.6)
-		main.ui.visible = true)
-	at(W(drama), func() -> void:
+		cam_go(CENTER, 1.0, 0.01))
+	at(W(juicier), func() -> void:
 		slide("drama", 2.0, 0.8)
-		squiggle(_ui_row("drama"), 2.0, 2.0)
+		squiggle(_ui_row("drama"), 1.8, 2.0)
 		warp_go(2.0, 0.6))
 	var top_v := P("top versions")
-	at(W(top_v), func() -> void:
+	at(W(top_v, -0.6), func() -> void:
 		var r: Rect2 = main.ui.top_label.get_global_rect()
 		ui_zoom(r.grow(12.0), minf(2.1, (VW - 20.0) / (r.size.x + 24.0)), 0.7))
-	at(W(P("nowhere", top_v), -0.3), func() -> void: squiggle(_ui_control(main.ui.top_label), 1.8, 4.0))
-	var divorced := P("divorced")
-	at(W(divorced, -0.5), func() -> void:
+	var nowhere := P("nowhere", top_v)
+	at(W(nowhere, -0.3), func() -> void: squiggle(_ui_control(main.ui.top_label), 1.4, 4.0))
+	var marmots := P("marmots", nowhere)
+	at(W(marmots, -0.8), func() -> void:
 		ui_zoom(Rect2(), 1.0, 0.3)
 		main.ui.visible = false
 		warp_go(1.0, 0.3)
 		_stage_bubble(4)
 		cam_fit(_bubble_frame(), 0.6, 2.6))
-	at(W(divorced), func() -> void: squiggle(_bubble_rect(), 2.6, 6.0))
+	at(W(marmots), func() -> void: squiggle(_bubble_rect(), 2.4, 6.0))
 
-	# 5 · wanderlust, then interview a pigeon
+	# 6 · not just pigeons: the 2018 paper, highlighted
+	var notjust := P("not just pigeons")
+	var falsen := P("false news", notjust)
+	var six := P("six times", falsen)
+	var fun := P("more fun", six)
+	var reality := P("reality", fun)
+	paper_t0 = W(notjust, -0.2)
+	paper_t1 = E(reality, 0.2)
+	at(paper_t0, func() -> void:
+		cam_go(CENTER, 1.0, 0.6)
+		warp_go(2.0, 0.6)
+		_paper_show(0, Rect2(95, 60, 1060, 790)))
+	at(W(notjust, 0.1), func() -> void: sticker("Vosoughi, Roy & Aral · Science, 2018", Vector2(360, 205), paper_t1, {"pill": true, "fill": MINT, "rot": -0.02, "size": 19}))
+	at(W(falsen), func() -> void: _paper_mark(0, 0, 1.3))
+	at(W(six, -0.2), func() -> void: _paper_show(1, Rect2(636, 1702, 528, 196)))
+	at(W(six), func() -> void: _paper_mark(1, 0, 1.2))
+	at(W(fun, -0.3), func() -> void:
+		_paper_show(0, Rect2(95, 420, 1060, 330))
+		_paper_mark(0, 0, 0.01))
+	at(W(fun), func() -> void: _paper_mark(0, 1, 1.2))
+	at(W(P("broken telephone", fun)), func() -> void: sticker("broken telephone, but real", Vector2(360, 820), paper_t1, {"pill": true, "fill": BUTTER, "rot": 0.04}))
+
+	# 7 · the weirdest one yet
+	var month := P("a month ago", reality)
+	at(W(month, -0.3), func() -> void:
+		_unlock(5)
+		warp_go(1.0, 0.3)
+		_stage_bubble(5)
+		cam_fit(_bubble_frame(), 0.6, 2.6))
+	at(W(P("honda", month)), func() -> void: squiggle(_bubble_rect(), 1.6, 6.0))
+	var random := P("random", month)
+	at(W(random), func() -> void: sticker("so random", Vector2(360, 250), W(random, 1.6), {"pill": true, "fill": BLUSH, "rot": -0.05, "sound": true}))
+
+	# 8 · wanderlust, then interview a pigeon
 	var wander := P("wanderlust")
-	at(W(wander, -0.3), func() -> void:
+	at(W(wander, -0.5), func() -> void:
 		cam_go(CENTER, 1.0, 0.6)
 		main.ui.visible = true)
 	at(W(wander), func() -> void:
 		slide("flight", 4.0, 0.8)
 		squiggle(_ui_row("flight"), 1.8, 2.0)
 		warp_go(2.0, 0.6))
-	at(W(wander, 2.0), func() -> void: main.ui.visible = false)
+	at(W(wander, 2.2), func() -> void: main.ui.visible = false)
 	var ask := P("ask this one")
 	at(W(ask, -0.3), func() -> void:
 		warp_go(1.0, 0.3)
 		star = _stage_interview()
 		main.selected = star
 		cam_fit(_card_frame(star), 0.8, 2.2))
-	var orig := P("original", ask)
-	at(W(orig), func() -> void: squiggle(_card_line(star, 3), 2.2, 4.0))
+	var hear := P("what did you hear", ask)
+	at(W(hear), func() -> void: squiggle(_card_line(star, 1), 1.8, 4.0))
+	at(W(hear, 1.0), func() -> void: squiggle(_card_line(star, 3), 1.2, 4.0))
 
 	cues.sort_custom(func(a, b) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 
@@ -377,6 +489,13 @@ func _build_cues() -> void:
 # --------------------------------------------
 #  Staging (real versions, shown on cue)
 # --------------------------------------------
+## Mishearings unlock one at a time, as the voice-over gets to them: chain[k]
+## can only be misheard as chain[k + 1] once k < stage; until then it stays put.
+func _unlock(stage: int) -> void:
+	for i in CHAIN.size():
+		main.forced[CHAIN[i]] = CHAIN[i + 1] if i < stage and i + 1 < CHAIN.size() else CHAIN[i]
+
+
 func _pick_central():
 	var best = null
 	var best_d := 1e9
@@ -464,8 +583,12 @@ func _stage_old_news() -> Array:
 	return [teller, listener]
 
 
-## The gossip flares up again (a few pigeons who still believe a late version).
+## The gossip flares up again (a few pigeons who still believe a late version),
+## and the original has been retold out of existence ("the original? nowhere").
 func _rekindle() -> void:
+	for p in main.pigeons:
+		if p.version == chain[0]:
+			p.version = chain[1 + rng.randi() % 4]
 	var n := 0
 	for p in main.pigeons:
 		if n >= 6:
@@ -473,7 +596,7 @@ func _rekindle() -> void:
 		if p.flying or p.pos.y < 200:
 			continue
 		if rng.randf() < 0.15:
-			p.version = chain[2 + n % 2]
+			p.version = chain[3 + n % 2]
 			p.state = 1
 			p.talk_timer = rng.randf_range(0.2, 1.5)
 			n += 1
@@ -492,10 +615,236 @@ func _stage_interview():
 		if d < best_d:
 			best_d = d
 			best = p
-	best.version = chain[4]
+	best.version = chain[5]
 	best.state = 1
 	best.heard_from = (main.pigeons[rng.randi() % main.pigeons.size()] as Object).id
 	return best
+
+
+# --------------------------------------------
+#  Overlays: Daley-Kendall (photo + model card) and the 2018 paper
+# --------------------------------------------
+func _load_media() -> void:
+	if media_dir == "":
+		return
+	var k := media_dir.path_join("kendall.png")
+	if FileAccess.file_exists(k):
+		tex_kendall = ImageTexture.create_from_image(Image.load_from_file(k))
+	for name in ["paper_p1", "paper_p3"]:
+		var png := media_dir.path_join(name + ".png")
+		if not FileAccess.file_exists(png):
+			continue
+		var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(media_dir.path_join(name + ".json")))
+		var marks: Array = []
+		for ph in info.phrases:
+			var rects: Array = []
+			for r in ph:
+				rects.append(Rect2(r[0], r[1], r[2], r[3]))
+			marks.append(rects)
+		pages.append({"tex": ImageTexture.create_from_image(Image.load_from_file(png)), "marks": marks})
+
+
+func _window(t0: float, t1: float, fin := 0.35, fout := 0.3) -> float:
+	if t < t0 or t > t1:
+		return 0.0
+	return minf(clampf((t - t0) / fin, 0.0, 1.0), clampf((t1 - t) / fout, 0.0, 1.0))
+
+
+func _ease_back(k: float) -> float:
+	var x := clampf(k, 0.0, 1.0) - 1.0
+	return 1.0 + 2.70158 * x * x * x + 1.70158 * x * x
+
+
+func _overlay_alpha() -> float:
+	return maxf(_window(dk_card_t0, dk_t1), _window(paper_t0, paper_t1))
+
+
+func _draw_dim() -> void:
+	var a := _overlay_alpha()
+	if a > 0.0 and not in_cam:
+		media.draw_rect(Rect2(0, 0, VW, VH), Color(0.03, 0.0, 0.05, 0.62 * a))
+
+
+const PHOTO_H := 430.0
+
+
+func _dk_photo_rect() -> Rect2:
+	var sz := Vector2(PHOTO_H * 475.0 / 643.0, PHOTO_H)
+	if tex_kendall:
+		sz = Vector2(PHOTO_H * tex_kendall.get_width() / tex_kendall.get_height(), PHOTO_H)
+	var k := _ease_back((t - dk_photo_t0) / 0.5)
+	return Rect2(Vector2(14.0 + (k - 1.0) * 380.0, 490.0), sz)
+
+
+func _draw_photo(rim: bool) -> void:
+	var node := photo_rim if rim else photo
+	var a := _window(dk_photo_t0, dk_t1, 0.2)
+	if a <= 0.0 or tex_kendall == null or in_cam:
+		return
+	var r := _dk_photo_rect()
+	node.draw_set_transform(r.get_center(), -0.04, Vector2.ONE)
+	var local := Rect2(-r.size / 2.0, r.size)
+	if rim:
+		for i in 20:
+			node.draw_texture_rect(tex_kendall, Rect2(local.position + Vector2.from_angle(TAU * i / 20.0) * 6.0, local.size), false, Color(1, 1, 1, a))
+	else:
+		node.draw_texture_rect(tex_kendall, local, false, Color(1, 1, 1, a))
+	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+const CARD := Rect2(338, 168, 366, 404)
+const IGN_INK := Color(0.42, 0.42, 0.52)
+const SPR_INK := Color(0.85, 0.2, 0.52)
+const BOR_INK := Color(0.42, 0.32, 0.85)
+
+
+func _dk_card_origin() -> Vector2:
+	var k := _ease_back((t - dk_card_t0) / 0.5)
+	return CARD.position + Vector2((1.0 - k) * 420.0, 0)
+
+
+## Parts of the model card to circle, in screen space
+func _dk_rect(part: String) -> Rect2:
+	var o := _dk_card_origin()
+	match part:
+		"year":
+			return Rect2(o + Vector2(18, 16), Vector2(112, 24))
+		"rules":
+			return Rect2(o + Vector2(16, 222), Vector2(334, 84))
+	return Rect2(o, CARD.size)
+
+
+func _draw_cards() -> void:
+	if in_cam:
+		return
+	var a := _window(dk_card_t0, dk_t1, 0.25)
+	if a > 0.0:
+		_draw_dk_card(a)
+		var cr := _window(dk_photo_t0, dk_t1, 0.3)
+		if cr > 0.0:
+			var pr := _dk_photo_rect()
+			cards.draw_string(font_cap, Vector2(pr.position.x + 4, pr.end.y + 22), "photo: Konrad Jacobs, MFO · CC BY-SA 2.0 DE",
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.75 * cr))
+	var pa := _window(paper_t0, paper_t1, 0.3)
+	if pa > 0.0 and not pages.is_empty():
+		_draw_paper(pa)
+
+
+func _draw_dk_card(a: float) -> void:
+	var o := _dk_card_origin()
+	cards.draw_set_transform(o + CARD.size / 2.0, 0.02, Vector2.ONE)
+	var p0 := -CARD.size / 2.0
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.99, 0.98, 0.95, a)
+	box.set_corner_radius_all(10)
+	box.shadow_color = Color(0, 0, 0, 0.35 * a)
+	box.shadow_size = 14
+	box.shadow_offset = Vector2(0, 6)
+	box.anti_aliasing = true
+	cards.draw_style_box(box, Rect2(p0, CARD.size))
+	var ink := Color(0.1, 0.09, 0.12, a)
+	var grey := Color(0.4, 0.38, 0.44, a)
+	var x := p0.x + 22.0
+	var y := p0.y
+	cards.draw_string(font_pill, Vector2(x, y + 34), "NATURE · 1964", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.78, 0.1, 0.16, a))
+	cards.draw_string(font_serif_b, Vector2(x, y + 70), "Epidemics and Rumours", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, ink)
+	cards.draw_string(font_serif_i, Vector2(x, y + 95), "D. J. Daley & D. G. Kendall", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, grey)
+	cards.draw_line(Vector2(x, y + 110), Vector2(p0.x + CARD.size.x - 22, y + 110), Color(0, 0, 0, 0.15 * a), 1.5)
+	var rows := [["x", "ignorant: hasn't heard it", IGN_INK], ["y", "spreader: spreading it", SPR_INK], ["z", "stifler: so over it", BOR_INK]]
+	for i in rows.size():
+		var yy := y + 138 + i * 25
+		var c: Color = rows[i][2]
+		cards.draw_circle(Vector2(x + 6, yy - 6), 5.5, Color(c, a))
+		cards.draw_string(font_serif_i, Vector2(x + 20, yy), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(c, a))
+		cards.draw_string(font_serif, Vector2(x + 40, yy), rows[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ink)
+	cards.draw_string(font_pill, Vector2(x, y + 222), "WHEN TWO MEET", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, grey)
+	var rules := [["x + y  →  2y", "tells someone new"], ["y + y  →  2z", "both bored"], ["y + z  →  2z", "\"old news\""]]
+	for i in rules.size():
+		var yy := y + 248 + i * 26
+		cards.draw_string(font_serif_i, Vector2(x + 4, yy), rules[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, ink)
+		cards.draw_string(font_serif_i, Vector2(x + 168, yy), rules[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, grey)
+	cards.draw_line(Vector2(x, y + 318), Vector2(p0.x + CARD.size.x - 22, y + 318), Color(0, 0, 0, 0.15 * a), 1.5)
+	var eqs := ["dx/dt  =  −xy", "dy/dt  =  xy − y² − yz", "dz/dt  =  y² + yz"]
+	for i in eqs.size():
+		cards.draw_string(font_serif_i, Vector2(x + 4, y + 344 + i * 25), eqs[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 19, ink)
+	cards.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Show part of a page of the paper (pixels of the rendered page)
+func _paper_show(page: int, view: Rect2) -> void:
+	page = mini(page, pages.size() - 1)
+	if page != paper_page or paper_view.size == Vector2.ZERO:
+		paper_prev_page = paper_page if paper_view.size != Vector2.ZERO else -1
+		paper_switch_t0 = t
+		paper_page = page
+		paper_view = view
+		paper_from_view = view
+		play("whoosh")
+	else:
+		paper_from_view = _paper_cur_view()
+		paper_view = view
+	paper_view_t0 = t
+
+
+## Sweep a highlighter over one of the phrases found on a page
+func _paper_mark(page: int, phrase: int, dur: float) -> void:
+	paper_marks.append([page, phrase, t, dur])
+
+
+func _paper_cur_view() -> Rect2:
+	var k := clampf((t - paper_view_t0) / 0.6, 0.0, 1.0)
+	k = k * k * (3.0 - 2.0 * k)
+	return Rect2(paper_from_view.position.lerp(paper_view.position, k), paper_from_view.size.lerp(paper_view.size, k))
+
+
+func _draw_paper(a: float) -> void:
+	var view := _paper_cur_view()
+	var dw := 680.0
+	var sc := dw / view.size.x
+	var h := view.size.y * sc
+	var slide_k := 1.0 - pow(1.0 - clampf((t - paper_t0) / 0.45, 0.0, 1.0), 3.0)
+	var dest := Rect2(20.0, clampf(560.0 - h / 2.0, 250.0, 900.0 - h) + (1.0 - slide_k) * 80.0, dw, h)
+	var fade_in := clampf((t - paper_switch_t0) / 0.3, 0.0, 1.0)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(1, 1, 1, a)
+	box.set_corner_radius_all(8)
+	box.shadow_color = Color(0, 0, 0, 0.4 * a)
+	box.shadow_size = 16
+	box.shadow_offset = Vector2(0, 6)
+	box.anti_aliasing = true
+	cards.draw_style_box(box, dest.grow(12.0))
+	var pg: Dictionary = pages[paper_page]
+	cards.draw_texture_rect_region(pg.tex, dest, view, Color(1, 1, 1, a * fade_in))
+	for m in paper_marks:
+		if m[0] != paper_page:
+			continue
+		var rects: Array = pg.marks[m[1]] if m[1] < pg.marks.size() else []
+		var total := 0.0
+		for r in rects:
+			total += (r as Rect2).size.x
+		var done_w := clampf((t - float(m[2])) / maxf(float(m[3]), 0.01), 0.0, 1.0) * total
+		for r: Rect2 in rects:
+			var w := minf(r.size.x, done_w)
+			done_w -= w
+			if w <= 0.0:
+				break
+			var sr := Rect2(dest.position + (r.position - view.position) * sc - Vector2(3, 2), Vector2(w * sc + 6, r.size.y * sc + 4))
+			sr = sr.intersection(dest)
+			if sr.size.x > 0.0 and sr.size.y > 0.0:
+				cards.draw_rect(sr, Color(1.0, 0.85, 0.12, 0.42 * a * fade_in))
+
+
+func _neighbours() -> Array:
+	var best = null
+	var best_d := 1e9
+	for p in main.pigeons:
+		if p.flying or p.pos.y < 380 or p.pos.y > 900:
+			continue
+		var d: float = p.pos.distance_to(Vector2(360, 640))
+		if d < best_d:
+			best_d = d
+			best = p
+	return [best if best else _pick_central()]
 
 
 # --------------------------------------------
@@ -558,10 +907,14 @@ func _process(delta: float) -> void:
 	_update_ui_zoom()
 	_update_camera(delta)
 	_update_stickers()
-	ff_on = main.settings.warp > 1.4
+	ff_on = main.settings.warp > 1.4 and _overlay_alpha() < 0.05
 	ff_alpha = move_toward(ff_alpha, 1.0 if ff_on else 0.0, delta * 5.0)
 	hud.queue_redraw()
 	top.queue_redraw()
+	media.queue_redraw()
+	photo_rim.queue_redraw()
+	photo.queue_redraw()
+	cards.queue_redraw()
 	if (t >= end_time or (stop_at > 0.0 and t >= stop_at)) and not done:
 		done = true
 		print("REEL DONE t=%.2f versions=%d frames=%d" % [t, main.versions.size(), frame_i])
@@ -962,7 +1315,7 @@ func _draw_ff() -> void:
 	hud.draw_style_box(box, r)
 	var blink := 0.55 + 0.45 * (1.0 if fmod(t, 0.6) < 0.36 else 0.0)
 	hud.draw_string(font_pill, Vector2(x0 + 20, y0 + 34), "▶▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(PINK, a * blink))
-	hud.draw_string(font_pill, Vector2(x0 + 66, y0 + 34), "%d×" % int(round(main.settings.warp)), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, a))
+	hud.draw_string(font_pill, Vector2(x0 + 66, y0 + 34), "%d×" % int(round(maxf(main.settings.warp, 2.0))), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, a))
 
 
 func _draw_top() -> void:

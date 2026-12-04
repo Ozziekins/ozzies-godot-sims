@@ -1,5 +1,5 @@
 // On-device transcription with word timings using macOS 26+ SpeechAnalyzer.
-//   transcribe2 <audio.wav> <out.json>
+//   transcribe2 <audio.wav> <out.json> [locale, default en-GB] [hint words, comma-separated]
 import AVFoundation
 import Foundation
 import Speech
@@ -10,7 +10,7 @@ struct Main {
 		let args = CommandLine.arguments
 		let url = URL(fileURLWithPath: args[1])
 		let outURL = URL(fileURLWithPath: args[2])
-		guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-GB")) else {
+		guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : "en-GB")) else {
 			print("no supported locale"); exit(1)
 		}
 		print("locale \(locale.identifier)")
@@ -20,6 +20,12 @@ struct Main {
 			try await req.downloadAndInstall()
 		}
 		let analyzer = SpeechAnalyzer(modules: [transcriber])
+		if args.count > 4 {
+			// words the speaker is likely to say (names, made-up words) nudge the recogniser
+			let ctx = AnalysisContext()
+			ctx.contextualStrings[.general] = args[4].split(separator: ",").map { String($0) }
+			try await analyzer.setContext(ctx)
+		}
 		let file = try AVAudioFile(forReading: url)
 		var words: [[String: Any]] = []
 		var full = ""

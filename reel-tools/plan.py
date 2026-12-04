@@ -12,6 +12,7 @@ highlight in the captions, and when to cut to the camera:
   {"fix": {"30": "thirty"},            misheard word -> right word (everywhere)
    "fix_at": {"39": "two"},            ...or at one word index
    "merge": [[101, 102, "night-shift"]],   words a..b become one
+   "cut": [["someone misheard", "okay"]],  fluffed bits to take out: first..last word
    "highlight": ["DNA", "moon gene", 21],  phrases (every time) or word indices
    "camera": [["START", "share"], ["and one in four", "moonflower"], ["I just gave", "END"]]}
 Camera ranges run from the first word of the start phrase to the last word of
@@ -93,6 +94,17 @@ def find(phrase, after=0):
     raise SystemExit(f"phrase not found after word {after}: {phrase!r}")
 
 
+# fluffed bits come out of the audio and the captions
+CUTS = []
+for a_ph, b_ph in cfg.get("cut", []):
+    a0, _ = find(a_ph)
+    _, b1 = find(b_ph, a0)
+    c0 = words[a0]["t"] - 0.04
+    c1 = words[b1 + 1]["t"] - 0.08 if b1 + 1 < len(words) else src_len
+    CUTS.append((c0, c1))
+    DROP.update(range(a0, b1 + 1))
+    print(f"cut {c0:.2f}-{c1:.2f}s: {' '.join(text[a0:b1 + 1])}")
+
 HIGHLIGHT = set()
 for h in cfg.get("highlight", []):
     if isinstance(h, int):
@@ -132,6 +144,17 @@ while j < n:
             cur = cut1
     j = k
 keep.append([cur, src_len])
+for c0, c1 in CUTS:
+    nk = []
+    for a, b in keep:
+        if b <= c0 or a >= c1:
+            nk.append([a, b])
+        else:
+            if a < c0:
+                nk.append([a, c0])
+            if b > c1:
+                nk.append([c1, b])
+    keep = nk
 keep = [s for s in keep if s[1] - s[0] > 0.02]
 
 

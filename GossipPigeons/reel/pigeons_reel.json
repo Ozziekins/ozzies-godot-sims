@@ -1,48 +1,6 @@
-{
-  "fix": {},
-  "highlight": [
-    "gossip",
-    "rumour",
-    "honey",
-    "colour",
-    "terrible",
-    "married",
-    "two hundred",
-    "1964",
-    "Kendall",
-    "spreading",
-    "over it",
-    "old news",
-    "bored",
-    "drama",
-    "nowhere",
-    "divorced",
-    "six times faster",
-    "wanderlust",
-    "original",
-    "death's-head hawkmoth",
-    "hawkmoth"
-  ],
-  "camera": [
-    [
-      "START",
-      "gossip"
-    ],
-    [
-      "which is a very different",
-      "story"
-    ],
-    [
-      "so rumours don't die",
-      "relatable"
-    ],
-    [
-      "and that's not just",
-      "more fun"
-    ],
-    [
-      "and the wildest",
-      "END"
-    ]
-  ]
-}
+{"fix": {"nose.": "knows.", "4": "four,", "2": "two", "road,": "rode,", "Marmoth.": "marmot.", "Stole": "stole", "Juicy": "Juicier", "aversions": "versions", "Marmots": "marmots", "bees": "bees'", "6": "six", "Wonderlust": "wanderlust", "wonderlust,": "wanderlust,"},
+ "fix_at": {"58": "Or we", "148": "rumour", "149": "model.", "198": "original?", "239": "reality.", "240": "A", "77": "two.", "81": "and", "199": "Nowhere."},
+ "merge": [[146, 147, "Daley–Kendall"]],
+ "cut": [["someone misheard", "okay"]],
+ "highlight": ["gossip", "rumour", "spill the tea", "moth", "honey", "colour", "terrible", "rode", "marmot", "1964", "Daley–Kendall", "pairwise", "hasn't heard", "spreading", "over it", "drama", "juicier", "nowhere", "money", "Twitter", "six times faster", "more fun", "broken telephone", "Honda", "random", "wanderlust", "what did you hear"],
+ "camera": [["START", "another one"], ["the thing", "listeners"], ["and now let's turn", "drama"], ["thank you", "END"]]}

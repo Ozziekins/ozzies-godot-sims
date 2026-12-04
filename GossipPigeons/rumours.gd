@@ -37,6 +37,8 @@ const SWAPS := {
 	"moon": ["mayor", "spoon", "sun", "baker"],
 	"statue": ["seagull", "lamp post", "potato", "mime"],
 	"money": ["honey", "crumbs", "bread", "a horse"],
+	"moth": ["marmot", "mammoth", "month"],
+	"honey": ["money", "Honda", "bunny"],
 	"mayor": ["mare", "major", "pigeon", "mime"],
 	"raccoons": ["pigeons", "goblins", "lawyers", "toddlers in a coat"],
 	"pigeon": ["penguin", "pigeon detective", "seagull", "widow"],
@@ -75,7 +77,9 @@ const SWAPS := {
 # Verbs escalate. Note how the chains loop back into each other.
 const VERBS := {
 	"bought": ["stole", "sold", "married", "ate", "adopted", "IS"],
-	"stole": ["returned", "ate", "married", "borrowed"],
+	"stole": ["returned", "ate", "married", "borrowed", "rode", "drove"],
+	"rode": ["drove", "stole", "married"],
+	"drove": ["rode", "stole", "married"],
 	"saw": ["kissed", "married", "fought", "became", "IS"],
 	"married": ["divorced", "IS", "ate", "proposed to"],
 	"has": ["IS", "stole", "ate", "lost"],

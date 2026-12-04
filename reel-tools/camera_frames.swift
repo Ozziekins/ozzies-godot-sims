@@ -21,12 +21,12 @@ gen.requestedTimeToleranceBefore = .zero
 gen.requestedTimeToleranceAfter = .zero
 gen.maximumSize = CGSize(width: W, height: H)
 
-var byTime: [CMTime: Int] = [:]
+var byTime: [CMTime: [Int]] = [:]     // several output frames can show the same moment
 var times: [NSValue] = []
 for (n, s) in frames {
 	let t = CMTime(seconds: s, preferredTimescale: 6000)
-	byTime[t] = n
-	times.append(NSValue(time: t))
+	if byTime[t] == nil { times.append(NSValue(time: t)) }
+	byTime[t, default: []].append(n)
 }
 let group = DispatchGroup()
 var count = 0
@@ -34,7 +34,7 @@ let lock = NSLock()
 for _ in times { group.enter() }
 gen.generateCGImagesAsynchronously(forTimes: times) { requested, image, _, result, error in
 	defer { group.leave() }
-	guard let img = image, result == .succeeded, let n = byTime[requested] else {
+	guard let img = image, result == .succeeded, let ns = byTime[requested] else {
 		print("failed at \(requested.seconds): \(String(describing: error))")
 		return
 	}
@@ -45,11 +45,14 @@ gen.generateCGImagesAsynchronously(forTimes: times) { requested, image, _, resul
 	let dw = Double(img.width) * s, dh = Double(img.height) * s
 	ctx.interpolationQuality = .high
 	ctx.draw(img, in: CGRect(x: (Double(W) - dw) / 2, y: (Double(H) - dh) / 2, width: dw, height: dh))
-	let url = outDir.appendingPathComponent(String(format: "f%05d.jpg", n))
-	let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
-	CGImageDestinationAddImage(dest, ctx.makeImage()!, [kCGImageDestinationLossyCompressionQuality: 0.93] as CFDictionary)
-	CGImageDestinationFinalize(dest)
-	lock.lock(); count += 1; let c = count; lock.unlock()
+	let frame = ctx.makeImage()!
+	for n in ns {
+		let url = outDir.appendingPathComponent(String(format: "f%05d.jpg", n))
+		let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
+		CGImageDestinationAddImage(dest, frame, [kCGImageDestinationLossyCompressionQuality: 0.93] as CFDictionary)
+		CGImageDestinationFinalize(dest)
+	}
+	lock.lock(); count += ns.count; let c = count; lock.unlock()
 	if c % 100 == 0 { print("\(c)/\(times.count)") }
 }
 group.wait()
