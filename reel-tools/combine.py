@@ -21,7 +21,7 @@ spec = json.load(open(sys.argv[1]))
 out_dir = sys.argv[2]
 BLEND = spec.get("blend", 0.85)
 TARGET = -20.0                 # speech loudness every clip is matched to (dBFS RMS)
-PRE, POST = 0.30, 0.40         # room kept before the first word and after the last
+PRE, POST = 0.40, 0.45         # room kept before the first word and after the last
 
 
 def read(path):

@@ -24,7 +24,7 @@ voice_path, words_path, out_dir, config_path = sys.argv[1:5]
 cfg = json.load(open(config_path))
 FPS = 30
 MAX_PAUSE = 0.55        # only pauses longer than this are cut down...
-TAIL = 0.22             # ...keeping this much after a word (soft endings like "picky")
+TAIL = 0.25             # ...keeping this much after a word (soft endings like "picky")
 HEAD = 0.13             # ...and this much before the next one
 MIN_CUT = 0.25          # never remove a sliver shorter than this (it sounds like a glitch)
 
@@ -119,8 +119,46 @@ for h in cfg.get("highlight", []):
         HIGHLIGHT.update(range(a, b + 1))
         at = b + 1
 
-# never cut a pause that contains the start of a word
-starts = [x["t"] for x in words]
+# quiet words ("of", "a", the end of "bit") can look like silence to the level
+# detector, so every transcribed word is protected, with a little room either side
+WORD_PRE, WORD_POST = 0.08, 0.15
+# (the transcriber's timings are approximate: a word's "duration" often spans the
+# pause before or after it. So each word protects two windows: its first 0.35 s,
+# and the part of its span that is clearly speech)
+def spans(x):
+    out = [(x["t"] - WORD_PRE, x["t"] + min(x["d"], 0.35) + 0.1)]
+    i0, i1 = int(x["t"] * 100), int((x["t"] + x["d"]) * 100) + 1
+    i = max(i0, 0)
+    while i < min(i1, len(levels)):          # each run of clear speech inside it
+        if levels[i] > thr:
+            k = i
+            while k < len(levels) and levels[k] > thr:
+                k += 1
+            out.append((i / 100.0 - WORD_PRE, k / 100.0 + WORD_POST))
+            i = k
+        else:
+            i += 1
+    return out
+
+
+protect = sorted(sp_ for x in words for sp_ in spans(x))
+
+
+def free_part(c0, c1):
+    """The longest stretch of (c0, c1) that no word touches."""
+    gaps = [(c0, c1)]
+    for p0, p1 in protect:
+        nxt = []
+        for g0, g1 in gaps:
+            if p1 <= g0 or p0 >= g1:
+                nxt.append((g0, g1))
+                continue
+            if p0 > g0:
+                nxt.append((g0, p0))
+            if p1 < g1:
+                nxt.append((p1, g1))
+        gaps = nxt
+    return max(gaps, key=lambda g: g[1] - g[0], default=(c0, c0))
 
 # ---------------------------------------------------------------- edit list
 keep = []                            # [src_start, src_end]
@@ -138,8 +176,8 @@ while j < n:
         k += 1
     a, b = j / 100.0, k / 100.0
     if b - a > MAX_PAUSE and k < n and (b - HEAD) - (a + TAIL) >= MIN_CUT:
-        cut0, cut1 = a + TAIL, b - HEAD
-        if not any(cut0 + 0.3 < s < cut1 - 0.3 for s in starts):
+        cut0, cut1 = free_part(a + TAIL, b - HEAD)
+        if cut1 - cut0 >= MIN_CUT:
             keep.append([cur, cut0])
             cur = cut1
     j = k
@@ -292,6 +330,14 @@ while i < len(sp):                      # blips under 0.15 s (breaths, clicks) a
     else:
         i += 1
 open_ = [False] * len(sp)
+for wi, w_ in enumerate(words):             # never soften a word, however quietly it's said
+    if wi in DROP:
+        continue
+    for a_, b_ in spans(w_):
+        o0 = out_time(a_)
+        o1 = out_time(b_)
+        for q2 in range(max(0, int(o0 * 100)), min(len(sp), int(o1 * 100) + 1)):
+            open_[q2] = True
 for i, v in enumerate(sp):
     if v:
         for q2 in range(max(0, i - 4), min(len(sp), i + 13)):   # 40 ms before, 120 ms after

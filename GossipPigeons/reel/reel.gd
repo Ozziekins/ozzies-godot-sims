@@ -109,6 +109,9 @@ var pages: Array = []           # [{tex, marks: [[rect, ...] per phrase]}]
 var dk_card_t0 := -100.0        # the Daley-Kendall card and photo
 var dk_photo_t0 := -100.0
 var dk_t1 := -100.0
+var tex_marmot: Texture2D
+var marmot_t0 := -100.0         # the marmot, on its first mention
+var marmot_t1 := -100.0
 var paper_t0 := -100.0          # the 2018 paper
 var paper_t1 := -100.0
 var paper_page := 0
@@ -315,6 +318,7 @@ func _build_cues() -> void:
 		cam_pos = Vector2(360, 600)
 		cam_z = 1.25
 		cam_go(CENTER, 1.0, 3.0))
+	var tea := P("spill the tea")
 	var hood := P("neighbours")
 	at(W(hood, -0.4), func() -> void:
 		var pair: Array = _neighbours()
@@ -330,8 +334,7 @@ func _build_cues() -> void:
 		main.ui.visible = true
 		var row: Control = main.ui.entry.get_parent()
 		ui_zoom(row.get_global_rect().grow(16.0), 2.0, 0.7))
-	var tea := P("spill the tea")
-	at(W(tea), func() -> void: sticker("spill the tea", Vector2(360, 790), W(linda, 0.4), {"pill": true, "fill": BUTTER, "rot": -0.05, "sound": true, "size": 32}))
+	at(W(tea), func() -> void: sticker("spill the tea", Vector2(360, 790), W(tea, 2.0), {"pill": true, "fill": BUTTER, "rot": -0.05, "sound": true, "size": 32}))
 	at(W(linda), func() -> void:
 		typing = CHAIN[0]
 		typing_t0 = t
@@ -370,7 +373,10 @@ func _build_cues() -> void:
 		_unlock(2)
 		_stage_bubble(2)
 		cam_fit(_bubble_frame(), 0.6, 2.6))
+	marmot_t0 = W(marmot)
+	marmot_t1 = W(P("different story"), 0.2)
 	at(W(marmot), func() -> void:
+		play("pop")
 		squiggle(_bubble_rect(), 1.8, 6.0)
 		sticker("moth → marmot", Vector2(360, 250), W(marmot, 2.2), {"pill": true, "fill": LILAC, "rot": 0.04}))
 	var story := P("different story")
@@ -452,17 +458,6 @@ func _build_cues() -> void:
 	at(W(fun), func() -> void: _paper_mark(0, 1, 1.2))
 	at(W(P("broken telephone", fun)), func() -> void: sticker("broken telephone, but real", Vector2(360, 820), paper_t1, {"pill": true, "fill": BUTTER, "rot": 0.04}))
 
-	# 7 · the weirdest one yet
-	var month := P("a month ago", reality)
-	at(W(month, -0.3), func() -> void:
-		_unlock(5)
-		warp_go(1.0, 0.3)
-		_stage_bubble(5)
-		cam_fit(_bubble_frame(), 0.6, 2.6))
-	at(W(P("honda", month)), func() -> void: squiggle(_bubble_rect(), 1.6, 6.0))
-	var random := P("random", month)
-	at(W(random), func() -> void: sticker("so random", Vector2(360, 250), W(random, 1.6), {"pill": true, "fill": BLUSH, "rot": -0.05, "sound": true}))
-
 	# 8 · wanderlust, then interview a pigeon
 	var wander := P("wanderlust")
 	at(W(wander, -0.5), func() -> void:
@@ -475,13 +470,19 @@ func _build_cues() -> void:
 	at(W(wander, 2.2), func() -> void: main.ui.visible = false)
 	var ask := P("ask this one")
 	at(W(ask, -0.3), func() -> void:
+		_unlock(5)
 		warp_go(1.0, 0.3)
 		star = _stage_interview()
 		main.selected = star
 		cam_fit(_card_frame(star), 0.8, 2.2))
 	var hear := P("what did you hear", ask)
-	at(W(hear), func() -> void: squiggle(_card_line(star, 1), 1.8, 4.0))
-	at(W(hear, 1.0), func() -> void: squiggle(_card_line(star, 3), 1.2, 4.0))
+	var month := P("a month ago", hear)
+	var honda := P("honda", month)
+	at(W(hear), func() -> void: cam_fit(_card_frame(star).grow(-10.0), 0.6, 2.6))
+	at(W(month), func() -> void: squiggle(_card_line(star, 1), E(honda) - W(month) + 0.4, 4.0))
+	var random := P("random", month)
+	at(W(random), func() -> void: sticker("so random", Vector2(360, 300), W(random, 1.6), {"pill": true, "fill": BLUSH, "rot": -0.05, "sound": true}))
+	at(W(P("regardless", random)), func() -> void: squiggle(_card_line(star, 3), 1.2, 4.0))
 
 	cues.sort_custom(func(a, b) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 
@@ -630,6 +631,9 @@ func _load_media() -> void:
 	var k := media_dir.path_join("kendall.png")
 	if FileAccess.file_exists(k):
 		tex_kendall = ImageTexture.create_from_image(Image.load_from_file(k))
+	var mm := media_dir.path_join("marmot.png")
+	if FileAccess.file_exists(mm):
+		tex_marmot = ImageTexture.create_from_image(Image.load_from_file(mm))
 	for name in ["paper_p1", "paper_p3"]:
 		var png := media_dir.path_join(name + ".png")
 		if not FileAccess.file_exists(png):
@@ -676,19 +680,41 @@ func _dk_photo_rect() -> Rect2:
 	return Rect2(Vector2(14.0 + (k - 1.0) * 380.0, 490.0), sz)
 
 
-func _draw_photo(rim: bool) -> void:
-	var node := photo_rim if rim else photo
+## Cut-out photos with a white sticker rim: [texture, rect, rotation, alpha]
+func _cutouts() -> Array:
+	var out: Array = []
 	var a := _window(dk_photo_t0, dk_t1, 0.2)
-	if a <= 0.0 or tex_kendall == null or in_cam:
+	if a > 0.0 and tex_kendall:
+		out.append([tex_kendall, _dk_photo_rect(), -0.04, a])
+	var ma := _window(marmot_t0, marmot_t1, 0.15, 0.25)
+	if ma > 0.0 and tex_marmot:
+		out.append([tex_marmot, _marmot_rect(), 0.06, ma])
+	return out
+
+
+func _marmot_rect() -> Rect2:
+	var h := 300.0
+	var sz := Vector2(h * tex_marmot.get_width() / tex_marmot.get_height(), h)
+	var k := _ease_back((t - marmot_t0) / 0.4)
+	var c := Vector2(VW - 28.0 - sz.x / 2.0, 905.0 - sz.y / 2.0)
+	return Rect2(c - sz * k / 2.0, sz * k)
+
+
+func _draw_photo(rim: bool) -> void:
+	if in_cam:
 		return
-	var r := _dk_photo_rect()
-	node.draw_set_transform(r.get_center(), -0.04, Vector2.ONE)
-	var local := Rect2(-r.size / 2.0, r.size)
-	if rim:
-		for i in 20:
-			node.draw_texture_rect(tex_kendall, Rect2(local.position + Vector2.from_angle(TAU * i / 20.0) * 6.0, local.size), false, Color(1, 1, 1, a))
-	else:
-		node.draw_texture_rect(tex_kendall, local, false, Color(1, 1, 1, a))
+	var node := photo_rim if rim else photo
+	for c in _cutouts():
+		var tex: Texture2D = c[0]
+		var r: Rect2 = c[1]
+		var a: float = c[3]
+		node.draw_set_transform(r.get_center(), c[2], Vector2.ONE)
+		var local := Rect2(-r.size / 2.0, r.size)
+		if rim:
+			for i in 20:
+				node.draw_texture_rect(tex, Rect2(local.position + Vector2.from_angle(TAU * i / 20.0) * 6.0, local.size), false, Color(1, 1, 1, a))
+		else:
+			node.draw_texture_rect(tex, local, false, Color(1, 1, 1, a))
 	node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -725,6 +751,13 @@ func _draw_cards() -> void:
 			var pr := _dk_photo_rect()
 			cards.draw_string(font_cap, Vector2(pr.position.x + 4, pr.end.y + 22), "photo: Konrad Jacobs, MFO · CC BY-SA 2.0 DE",
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.75 * cr))
+	var ma := _window(marmot_t0, marmot_t1, 0.15, 0.25)
+	if ma > 0.0 and tex_marmot:
+		var mr := _marmot_rect()
+		var credit := "photo: Armin Kübelbeck · CC BY-SA 3.0"
+		var cw := font_cap.get_string_size(credit, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		cards.draw_string_outline(font_cap, Vector2(VW - 24.0 - cw, mr.end.y + 22), credit, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 4, Color(0, 0, 0, 0.6 * ma))
+		cards.draw_string(font_cap, Vector2(VW - 24.0 - cw, mr.end.y + 22), credit, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.8 * ma))
 	var pa := _window(paper_t0, paper_t1, 0.3)
 	if pa > 0.0 and not pages.is_empty():
 		_draw_paper(pa)
@@ -1285,11 +1318,6 @@ func _draw_caption() -> void:
 		var alpha := clampf((t - c[0]) / 0.08, 0.0, 1.0)
 		var x := VW / 2.0 - total / 2.0
 		var y := 968.0
-		var band := StyleBoxFlat.new()
-		band.bg_color = Color(0.03, 0.0, 0.05, 0.55 * alpha)
-		band.set_corner_radius_all(10)
-		band.anti_aliasing = true
-		hud.draw_style_box(band, Rect2(x - 14.0, y - 29.0, total + 28.0, 41.0))
 		for w in words:
 			var ww := font_cap.get_string_size(w[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 			hud.draw_string_outline(font_cap, Vector2(x, y), w[0], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 7, Color(0.03, 0.0, 0.05, 0.85 * alpha))
