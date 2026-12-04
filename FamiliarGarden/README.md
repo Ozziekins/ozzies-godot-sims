@@ -52,22 +52,22 @@ at chosen lines. The cue sheet is `_build_cues()` in `reel/reel.gd`.
 
 Making one from a phone video of the voice-over (macOS 26+, no ffmpeg needed):
 ```
-cd reel/tools
+cd ../reel-tools        # shared by every sim's reel
 swiftc -swift-version 5 -O -parse-as-library transcribe.swift -o /tmp/transcribe
 swiftc -swift-version 5 -O camera_frames.swift -o /tmp/camera_frames
 swiftc -swift-version 5 -O encode.swift -o /tmp/encode
 # 1. audio out of the video (any tool), then on-device transcription with word timings
 /tmp/transcribe /tmp/r/voice.wav /tmp/r/words.json
-# 2. cut the pauses, fix misheard words, captions, camera cuts (edit plan.py's word indices)
-python3 plan.py /tmp/r/voice.wav /tmp/r/words.json /tmp/r
+# 2. cut the pauses, fix misheard words, captions, camera cuts (settings in reel/garden_reel.json)
+python3 plan.py /tmp/r/voice.wav /tmp/r/words.json /tmp/r ../FamiliarGarden/reel/garden_reel.json
 /tmp/camera_frames video.mov /tmp/r/camera_frames.json /tmp/r/cam
 # 3. render, mix, encode
-Godot --path ../.. --always-on-top --resolution 540x960 --fixed-fps 30 -- --reel \
+Godot --path ../FamiliarGarden --always-on-top --resolution 540x960 --fixed-fps 30 -- --reel \
       --reel-plan=/tmp/r/plan.json --reel-camera=/tmp/r/cam --reel-frames=/tmp/r/frames
-python3 mix_track.py /tmp/r/frames/sounds.json ../sfx <seconds> /tmp/r/final.wav /tmp/r/voice_cut.wav
+python3 mix_track.py /tmp/r/frames/sounds.json ../FamiliarGarden/reel/sfx <seconds> /tmp/r/final.wav /tmp/r/voice_cut.wav
 /tmp/encode /tmp/r/frames 30 /tmp/r/final.wav reel.mp4
 ```
-The sound effects are synthesized by `reel/tools/make_sfx.py` (no samples). To stage the shots,
+The sound effects are synthesized by `reel-tools/make_sfx.py` (no samples). To stage the shots,
 the reel sends each pollinator to a flower it already prefers and picks a random seed for the
 cross that gives the textbook 1 in 4 moonflowers; everything else is the normal simulation.
 
@@ -80,7 +80,7 @@ cross that gives the textbook 1 in 4 moonflowers; everything else is the normal 
 | `flower.gdshader` | each flower drawn on the GPU from its genes |
 | `sprites.gd` | bee, moth and hummingbird, painted from shapes at startup |
 | `vignette.gdshader` | soft black edges for the wall |
-| `reel/` | reel mode: the scripted director (`reel.gd`), sound effects, mixer and encoder |
+| `reel/` | reel mode: the scripted director (`reel.gd`), its settings and sound effects (tools in `../reel-tools`) |
 
 Experiments without a window: `Godot --headless --path . --quit-after 24000 -- --log --set=warp:6,moth:25,bee:0,hummingbird:0`
 Screenshots: `Godot --path . --always-on-top --resolution 1280x720 -- --capture=/some/dir --every=1200 --frames=6000 [--hud]`

@@ -4,8 +4,8 @@
 # ============================================
 extends Node2D
 
-const W := 1280
-const H := 720
+var W := 1280                   # the city's size (the reel makes it a tall 720x1280)
+var H := 720
 const SLOT_GAP := 34.0
 const PIGEON_PX := 46.0
 const TALK_RADIUS := 150.0
@@ -57,6 +57,9 @@ var capture_every := 600
 var capture_frames := 0
 var capture_hud := false
 var log_mode := false
+var reel_mode := false          # --reel: a scripted, recorded reel (see reel/reel.gd)
+var reel_seed := 11
+var forced := {}                # reel staging: text -> the retelling to use when it's misheard
 var next_log := 0.0
 var frame_count := 0
 
@@ -101,6 +104,9 @@ class Pigeon:
 # --------------------------------------------
 func _ready() -> void:
 	_parse_args()
+	if reel_mode:
+		seed(reel_seed)
+		Sprites.res = 3
 	if "--mutate-test" in OS.get_cmdline_user_args():
 		_mutate_test()
 		get_tree().quit()
@@ -126,6 +132,9 @@ func _ready() -> void:
 	var chalk := SystemFont.new()
 	chalk.font_names = PackedStringArray(["Chalkboard SE", "Marker Felt", "Avenir Next"])
 	bubble_font = chalk
+	if reel_mode:
+		sys.multichannel_signed_distance_field = true    # crisp when the camera zooms in
+		chalk.multichannel_signed_distance_field = true
 	bubble_box.bg_color = Color(0.07, 0.05, 0.1, 0.92)
 	bubble_box.set_border_width_all(2)
 	bubble_box.set_corner_radius_all(14)
@@ -156,6 +165,11 @@ func _ready() -> void:
 	if capture_dir != "":
 		ui.visible = capture_hud
 	reset_city()
+	if reel_mode:
+		ui.visible = false
+		var reel = load("res://reel/reel.gd").new()
+		add_child(reel)
+		reel.setup(self)
 
 
 func _parse_args() -> void:
@@ -173,6 +187,11 @@ func _parse_args() -> void:
 				capture_hud = true
 			"--log":
 				log_mode = true
+			"--reel":
+				reel_mode = true
+				W = 720
+				H = 1280
+				settings.auto = 0.0
 			"--set":
 				for pair in val.split(","):
 					var k := pair.get_slice(":", 0)
@@ -209,7 +228,7 @@ func build_city() -> void:
 	var x := -10.0
 	while x < W:
 		var bw := randf_range(90, 180)
-		var bh := randf_range(110, 290)
+		var bh := randf_range(110, 290) if H < 1000 else randf_range(180, 430)
 		var b := {"rect": Rect2(x, H - bh, bw, bh + 10), "windows": []}
 		for wy in range(int(H - bh + 18), H - 20, 26):
 			for wx in range(int(x + 14), int(x + bw - 18), 22):
@@ -223,8 +242,9 @@ func build_city() -> void:
 			sx += SLOT_GAP
 		x += bw + randf_range(-4, 10)
 	# telephone wires sagging across the sky
-	for i in 3:
-		var y0 := 170.0 + i * 95.0 + randf_range(-20, 20)
+	var n_wires := 3 if H < 1000 else 6
+	for i in n_wires:
+		var y0 := 170.0 + i * (95.0 if H < 1000 else 120.0) + randf_range(-20, 20)
 		var y1 := y0 + randf_range(-40, 40)
 		var sag := randf_range(30, 60)
 		var pts := PackedVector2Array()
@@ -338,6 +358,8 @@ func score(v: Version) -> float:
 
 func retell(v: Version) -> Version:
 	if randf() < float(settings.mutation):
+		if forced.has(v.text):
+			return make_version(forced[v.text], v, 1.0)
 		var m := Rumours.mutate(v.text)
 		if m.text != v.text:
 			return make_version(m.text, v, m.juice)
@@ -655,10 +677,23 @@ func _draw_bubble(b: Dictionary) -> void:
 
 
 func _draw_overlay() -> void:
-	if selected == null or not ui.visible:
+	if selected == null or (not ui.visible and not reel_mode):
 		return
 	var p := selected
 	overlay.draw_arc(p.pos + Vector2(0, -14), 26, 0, TAU, 40, Color(1, 1, 1, 0.7), 1.5, true)
+	var card := card_layout(p)
+	var pos: Vector2 = card.rect.position
+	var w: float = card.rect.size.x
+	overlay.draw_style_box(card_box, card.rect)
+	for i in card.lines.size():
+		var l: Array = card.lines[i]
+		var s: int = l[2]
+		var y: float = (card.line_rects[i] as Rect2).position.y
+		overlay.draw_multiline_string(font, Vector2(pos.x + 12, y + font.get_ascent(s)), l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 24, s, -1, l[1])
+
+
+## Where a pigeon's card sits (world coords), its lines and one rect per line
+func card_layout(p: Pigeon) -> Dictionary:
 	var lines: Array = [["Pigeon #%d · %s" % [p.id, ["hasn't heard", "SPREADING IT", "bored of it"][p.state]], Color(1.0, 0.9, 0.98), 15]]
 	if p.version:
 		var v := p.version
@@ -667,7 +702,8 @@ func _draw_overlay() -> void:
 		lines.append(["original: \"%s\"" % v.root.text, Color(0.7, 0.68, 0.78), 12])
 		if p.heard_from > 0:
 			lines.append(["heard it from pigeon #%d" % p.heard_from, Color(0.7, 0.68, 0.78), 12])
-	lines.append(["type a rumour in the panel to start it here", Color(0.65, 0.6, 0.72), 11])
+	if not reel_mode:
+		lines.append(["type a rumour in the panel to start it here", Color(0.65, 0.6, 0.72), 11])
 	var w := 320.0
 	var hgt := 16.0
 	for l in lines:
@@ -675,13 +711,16 @@ func _draw_overlay() -> void:
 	var pos := p.pos + Vector2(34, -hgt / 2.0 - 14)
 	if pos.x + w > W - 8:
 		pos.x = p.pos.x - 34 - w
+	pos.x = maxf(pos.x, 8)
 	pos.y = clampf(pos.y, 8, H - hgt - 8)
-	overlay.draw_style_box(card_box, Rect2(pos, Vector2(w, hgt)))
+	var rects := []
 	var y := pos.y + 10
 	for l in lines:
 		var s: int = l[2]
-		overlay.draw_multiline_string(font, Vector2(pos.x + 12, y + font.get_ascent(s)), l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 24, s, -1, l[1])
-		y += font.get_multiline_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 24, s).y + 4
+		var lh := font.get_multiline_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, w - 24, s).y
+		rects.append(Rect2(pos.x + 8, y - 2, w - 16, lh + 4))
+		y += lh + 4
+	return {"rect": Rect2(pos, Vector2(w, hgt)), "lines": lines, "line_rects": rects}
 
 
 # --------------------------------------------
@@ -723,7 +762,7 @@ func pigeon_at(m: Vector2) -> Pigeon:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if capture_dir != "" or log_mode:
+	if capture_dir != "" or log_mode or reel_mode:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		selected = pigeon_at(get_global_mouse_position())

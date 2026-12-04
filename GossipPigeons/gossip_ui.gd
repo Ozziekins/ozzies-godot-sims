@@ -24,6 +24,9 @@ var chart: Control
 var top_label: RichTextLabel
 var entry: LineEdit
 var value_labels := {}
+var sliders := {}
+var panel: PanelContainer
+var coo_button: Button
 var body_font: Font
 
 
@@ -37,7 +40,7 @@ func setup(m: Node) -> void:
 	theme.default_font = body_font
 	theme.default_font_size = 13
 
-	var panel := PanelContainer.new()
+	panel = PanelContainer.new()
 	panel.theme = theme
 	panel.position = Vector2(14, 14)
 	panel.custom_minimum_size = Vector2(310, 0)
@@ -71,6 +74,7 @@ func setup(m: Node) -> void:
 	entry.text_submitted.connect(func(_t: String) -> void: _coo())
 	row.add_child(entry)
 	var coo := Button.new()
+	coo_button = coo
 	coo.text = "Coo it!"
 	coo.focus_mode = Control.FOCUS_NONE
 	coo.pressed.connect(_coo)
@@ -145,6 +149,7 @@ func _slider_row(s: Array) -> Control:
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(val)
 	value_labels[key] = val
+	sliders[key] = slider
 	_show_value(key, slider.value)
 	slider.value_changed.connect(func(x: float) -> void:
 		main.settings[key] = x

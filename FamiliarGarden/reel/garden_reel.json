@@ -1,0 +1,10 @@
+{
+  "fix": {"30": "thirty", "months.": "moths.", "Unfast": "On fast", "alil": "allele", "Globe": "Glow",
+          "mods": "moths", "100000000": "a hundred million", "debateable.": "debatable.", "Is": "is",
+          "Night": "night-shift", "nectar": "nectar,"},
+  "fix_at": {"39": "two", "42": "seven", "128": "two", "134": "four", "307": "yeah,", "100": "Very"},
+  "merge": [[101, 102, "night-shift"], [252, 253, "moonflowers"]],
+  "highlight": [21, 26, 39, 40, 53, 63, 72, 85, 97, 98, 109, 110, 112, 132, 133, 134, 140, 147,
+                166, 167, 187, 197, 199, 200, 207, 209, 210, 228, 246, 247, 252, 261, 262, 272, 273, 282, 283],
+  "camera": [["START", 8], [131, 140], [183, 187], [271, 273], [284, "END"]]
+}

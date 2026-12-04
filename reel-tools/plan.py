@@ -5,11 +5,22 @@
 - marks where the reel cuts to the camera (the person talking)
 - writes plan.json for the reel (reel.gd) and the cut voice track
 
-Usage: python3 plan.py <voice.wav> <words.json> <out dir>
-"""
-import array, json, math, sys, wave
+Usage: python3 plan.py <voice.wav> <words.json> <out dir> <reel config.json>
 
-voice_path, words_path, out_dir = sys.argv[1:4]
+The config (one per reel) says which misheard words to fix, which words to
+highlight in the captions, and when to cut to the camera:
+  {"fix": {"30": "thirty"},            misheard word -> right word (everywhere)
+   "fix_at": {"39": "two"},            ...or at one word index
+   "merge": [[101, 102, "night-shift"]],   words a..b become one
+   "highlight": ["DNA", "moon gene", 21],  phrases (every time) or word indices
+   "camera": [["START", "share"], ["and one in four", "moonflower"], ["I just gave", "END"]]}
+Camera ranges run from the first word of the start phrase to the last word of
+the end phrase (searched in order, after the previous range).
+"""
+import array, json, math, re, sys, wave
+
+voice_path, words_path, out_dir, config_path = sys.argv[1:5]
+cfg = json.load(open(config_path))
 FPS = 30
 MAX_PAUSE = 0.55        # only pauses longer than this are cut down...
 TAIL = 0.22             # ...keeping this much after a word (soft endings like "picky")
@@ -56,19 +67,45 @@ for x in words:
     x["w"] = x["w"].strip()
 
 # fix what the transcriber misheard, and match the script's spelling
-FIX = {"30": "thirty", "months.": "moths.", "Unfast": "On fast", "alil": "allele", "Globe": "Glow",
-       "mods": "moths", "100000000": "a hundred million", "debateable.": "debatable.", "Is": "is",
-       "Night": "night-shift", "nectar": "nectar,"}
+FIX = cfg.get("fix", {})
 text = [FIX.get(x["w"], x["w"]) for x in words]
-NUM = {39: "two", 42: "seven", 128: "two", 134: "four", 307: "yeah,", 100: "Very"}
-for i, v in NUM.items():
-    text[i] = v
-DROP = {102}                       # "shift" (merged into "night-shift")
-text[252] = "moonflowers"          # "moon flowers"
-DROP.add(253)
+for i, v in cfg.get("fix_at", {}).items():
+    text[int(i)] = v
+DROP = set()
+for a, b, v in cfg.get("merge", []):
+    text[a] = v
+    DROP.update(range(a + 1, b + 1))
 
-HIGHLIGHT = {21, 26, 39, 40, 53, 63, 72, 85, 97, 98, 109, 110, 112, 132, 133, 134, 140, 147,
-             166, 167, 187, 197, 199, 200, 207, 209, 210, 228, 246, 247, 252, 261, 262, 272, 273, 282, 283}
+
+def norm(t):
+    return re.sub(r"[^a-z0-9']", "", t.lower())
+
+
+def find(phrase, after=0):
+    """First (start, end) word indices of a phrase at or after a word index."""
+    toks = [norm(t) for t in phrase.split()]
+    idx = [i for i in range(len(text)) if i not in DROP]
+    for p in range(len(idx)):
+        if idx[p] < after:
+            continue
+        if all(p + k < len(idx) and norm(text[idx[p + k]]).startswith(toks[k]) for k in range(len(toks))):
+            return idx[p], idx[p + len(toks) - 1]
+    raise SystemExit(f"phrase not found after word {after}: {phrase!r}")
+
+
+HIGHLIGHT = set()
+for h in cfg.get("highlight", []):
+    if isinstance(h, int):
+        HIGHLIGHT.add(h)
+        continue
+    at = 0
+    while True:
+        try:
+            a, b = find(h, at)
+        except SystemExit:
+            break
+        HIGHLIGHT.update(range(a, b + 1))
+        at = b + 1
 
 # never cut a pause that contains the start of a word
 starts = [x["t"] for x in words]
@@ -148,13 +185,24 @@ def wend(i):
     return out_time(words[i]["t"] + min(words[i]["d"], 0.6))
 
 
-camera = [
-    [0.0, W[9] - 0.06],                 # "Hi, I did a simulation I wanted to share."
-    [W[131] - 0.05, wend(140) + 0.1],   # "and one in four of their babies... is a moonflower"
-    [W[183] - 0.05, wend(187) + 0.12],  # "nothing glows like a moonflower"
-    [W[271] - 0.05, wend(273) + 0.1],   # "That's gene flow."
-    [W[284] - 0.05, duration],          # "I just gave them a cuter colour palette..." to the end
-]
+camera = []
+at = 0
+for start, end in cfg.get("camera", []):
+    if start == "START":
+        c0, a_idx = 0.0, 0
+    elif isinstance(start, int):
+        a_idx = start
+        c0 = W[a_idx] - 0.05
+    else:
+        a_idx, _ = find(start, at)
+        c0 = W[a_idx] - 0.05
+    if end == "END":
+        c1, b_idx = duration, len(words) - 1
+    else:
+        b_idx = end if isinstance(end, int) else find(end, a_idx)[1]
+        c1 = wend(b_idx) + 0.1
+    camera.append([max(0.0, c0), min(duration, c1)])
+    at = b_idx + 1
 frames = []                              # [output frame number, source time]
 for a, b in camera:
     for f in range(int(math.floor(a * FPS)), int(math.ceil(b * FPS)) + 1):
@@ -162,7 +210,7 @@ for a, b in camera:
 
 plan = {"fps": FPS, "duration": round(duration, 3), "words": [round(x, 3) for x in W],
         "ends": [round(wend(i), 3) for i in range(len(words))],
-        "captions": cap, "camera": [[round(a, 3), round(b, 3)] for a, b in camera]}
+        "text": text, "captions": cap, "camera": [[round(a, 3), round(b, 3)] for a, b in camera]}
 json.dump(plan, open(f"{out_dir}/plan.json", "w"))
 json.dump({"frames": frames}, open(f"{out_dir}/camera_frames.json", "w"))
 json.dump({"keep": keep}, open(f"{out_dir}/edit_list.json", "w"))
