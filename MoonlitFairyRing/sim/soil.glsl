@@ -92,12 +92,13 @@ void main() {
 	// a = "claimed by mycelium". The growth front is an Eden-style process:
 	// unclaimed soil next to living, glowing hyphae is colonised with a small
 	// chance per step — no matter how many tips are crowding behind it.
+	// Creep Speed scales that chance too, so faster hyphae spread the ring faster.
 	float claimed = me.a;
 	if (claimed < 0.5) {
 		uint h = uint(c.x) * 73856093u ^ uint(c.y) * 19349663u ^ uint(p.frame) * 83492791u;
 		h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
 		float roll = float(h) / 4294967295.0;
-		if (nb_claimed > 0.5 && nb_trail > 1.0 && g > 0.15 && roll < p.explore * p.growth) {
+		if (nb_claimed > 0.5 && nb_trail > 1.0 && g > 0.15 && roll < p.explore * p.growth * p.move_speed) {
 			claimed = 1.0;
 		}
 	} else if (r < 0.2) {

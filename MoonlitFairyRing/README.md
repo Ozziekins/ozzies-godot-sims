@@ -64,7 +64,7 @@ onto your laptop. Now you can tweak live while the wall shows only mycelium.
 - Stop your Mac's display from sleeping (System Settings → Lock Screen) for all-night runs.
 
 ## Tuning recipes
-- **Classic rings:** defaults. Slower, wider rings: lower *Pioneer*.
+- **Classic rings:** defaults. Slower, wider rings: lower *Pioneer* or *Creep Speed*.
 - **Concentric rings:** raise *Rain Charm*, so the centre recovers and new rings bloom inside.
 - **Slime-mould lace:** *Pioneer* 0.1, *Appetite* 0, *Starvation* 0.
 - **Root map:** *Sense Reach* 25, *Sense Angle* 15, *Seep* 0.2.

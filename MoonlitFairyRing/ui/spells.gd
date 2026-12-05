@@ -10,7 +10,7 @@ const SECTIONS := [
 		{"key": "turn_speed", "name": "Turning", "min": 5.0, "max": 90.0, "step": 1.0, "default": 30.0,
 			"lore": "How sharply a tip steers toward the strongest smell (degrees per step)."},
 		{"key": "move_speed", "name": "Creep Speed", "min": 0.2, "max": 3.0, "step": 0.05, "default": 1.0,
-			"lore": "Pixels a tip creeps per step. The moon multiplies this."},
+			"lore": "Pixels a tip creeps per step, and how fast the ring's edge spreads\n(x Pioneer). The moon multiplies this."},
 		{"key": "deposit", "name": "Spore Ink", "min": 0.1, "max": 5.0, "step": 0.05, "default": 1.0,
 			"lore": "Trail chemical laid down per step (positive feedback: trails attract tips)."},
 		{"key": "explore", "name": "Pioneer", "min": 0.0, "max": 0.1, "step": 0.001, "default": 0.006,
