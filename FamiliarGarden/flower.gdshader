@@ -3,10 +3,15 @@
 //   INSTANCE_CUSTOM = (hue, saturation, glow, petals 0..1)
 //   instance COLOR  = (petal shape, bloom 0..1, moon 0/1, fade 0..1)
 shader_type canvas_item;
-render_mode blend_add;
+// Premultiplied alpha: with alpha 0 this is plain additive glow on black (the
+// wall look); with "daylight colours" on, petals and leaves become opaque so
+// they sit on the lit ground instead of washing out.
+render_mode blend_premul_alpha;
 
 uniform float pad = 1.7;        // quad half-size in petal radii (room for halo)
 uniform float brightness = 0.9;
+uniform float day = 0.0;        // 0 night (the original look) .. 1 full daylight
+uniform float sky = 0.0;        // 1 = daylight colours on the ground
 
 varying vec4 genes;
 varying vec4 state;
@@ -51,10 +56,14 @@ void fragment() {
 	col = mix(col, shade, petal);
 	col = mix(col, moon ? vec3(0.85, 0.92, 1.0) : vec3(1.0, 0.78, 0.3) * 0.9, center);
 
+	// by day: warmer and a touch brighter, and glow halos fade in the sunshine
+	col *= mix(vec3(1.0), vec3(1.12, 1.07, 0.98), day);
 	float halo = exp(-max(r - pr * 0.7, 0.0) * 2.5) * (0.06 + 0.6 * genes.z) * (1.0 - petal);
+	halo *= mix(1.0, 0.35, day);
+	float cover = max(petal, max(leaf * 0.9, center));
 	col += pc * halo;
 
 	float fade = state.w;  // wilting: dim and grey out
 	col = mix(vec3(dot(col, vec3(0.33))) * 0.6, col, fade) * fade;
-	COLOR = vec4(col * brightness, 1.0);
+	COLOR = vec4(col * brightness, sky * cover * fade);
 }

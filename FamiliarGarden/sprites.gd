@@ -1,4 +1,4 @@
-# Procedural sprites for the familiars (bee, moth, hummingbird), painted from
+# Procedural sprites for the familiars (bee, moth, hummingbird, beetle), painted from
 # signed-distance shapes at startup. Two frames each: wings up / wings down.
 class_name Sprites
 extends RefCounted
@@ -140,3 +140,27 @@ static func hummingbird(up: bool) -> ImageTexture:
 		[func(p): return sd_ellipse(p, wc, wr), wing],
 	]
 	return paint(S, layers, Color(0.4, 1.0, 0.75, 0.45), 4)
+
+
+## A chubby copper scarab, the night shift's other pollinator. In flight its
+## hard wing cases stay half open and the thin hind wings beat underneath.
+static func beetle(up: bool) -> ImageTexture:
+	var shell := Color(0.95, 0.62, 0.32)
+	var dark := Color(0.42, 0.22, 0.12)
+	var wing := Color(0.95, 0.9, 0.8, 0.45)
+	var wc := Vector2(-4, -13) if up else Vector2(-7, -3)
+	var wr := Vector2(6, 11) if up else Vector2(12, 5)
+	var layers := [
+		[func(p): return sd_ellipse(p, wc, wr), wing],
+		[func(p): return sd_ellipse(p, Vector2(-1, 2), Vector2(13, 10)), shell],
+		[func(p): return sd_ellipse(p, Vector2(10, 2), Vector2(5.5, 7)), Color(0.82, 0.48, 0.24)],
+		[func(p): return sd_circle(p, Vector2(15.5, 2), 4.0), dark],
+		[func(p): return sd_capsule(p, Vector2(-13, 2), Vector2(5, 2), 0.55), dark],
+		[func(p): return sd_capsule(p, Vector2(-6, 11), Vector2(-9, 15), 0.9), dark],
+		[func(p): return sd_capsule(p, Vector2(2, 11), Vector2(1, 15.5), 0.9), dark],
+		[func(p): return sd_capsule(p, Vector2(17, 0), Vector2(22, -6), 0.8), dark],
+		[func(p): return sd_circle(p, Vector2(22.5, -6.5), 1.8), dark],
+		[func(p): return sd_ellipse(p, Vector2(-4, -3), Vector2(6, 2.4)), Color(1.0, 0.9, 0.72, 0.65)],
+		[func(p): return sd_circle(p, Vector2(17, 0.5), 1.2), Color(1.0, 0.85, 0.6)],
+	]
+	return paint(S, layers, Color(1.0, 0.65, 0.35, 0.45), 2)

@@ -18,12 +18,18 @@ const SPECIES := {
 	"bee": {"speed": 120.0, "px": 44.0, "flap": 34.0, "hover": Vector2(0.6, 1.2)},
 	"moth": {"speed": 80.0, "px": 52.0, "flap": 16.0, "hover": Vector2(0.8, 1.6)},
 	"hummingbird": {"speed": 190.0, "px": 62.0, "flap": 60.0, "hover": Vector2(0.3, 0.6)},
+	"beetle": {"speed": 60.0, "px": 46.0, "flap": 40.0, "hover": Vector2(1.6, 3.2)},
 }
-const KINDS := ["bee", "moth", "hummingbird"]
+const KINDS := ["bee", "moth", "hummingbird", "beetle"]
+const MAX_FIREFLIES := 28
+const MAX_WISPS := 320
+const DAWN_TOD := 0.3           # a run starts just after sunrise
 
 var settings := {
-	"bee": 10, "moth": 5, "hummingbird": 4,
+	"bee": 14, "moth": 12, "hummingbird": 6, "beetle": 8,
 	"mutation": 0.06, "wild": 4.0, "life": 45.0, "warp": 1.0,
+	"day": 40.0,                # seconds for one day and night, about one flower lifetime (0 = no cycle: everyone always out)
+	"daylight": 0.0,            # 0 = wall mode (black stays black), 1 = daylight colours on the ground
 }
 
 var flowers: Array[Flower] = []
@@ -38,6 +44,10 @@ var moonflowers_bloomed := 0
 var max_gen := 0
 
 var mm: MultiMesh
+var flower_mat: ShaderMaterial
+var ground: Node2D
+var fireflies: Array[Dictionary] = []
+var wisps: Array[Dictionary] = []
 var overlay: Node2D
 var ui: GardenUI
 var dimmer: CanvasModulate
@@ -114,9 +124,17 @@ func _ready() -> void:
 	if reel_mode:
 		seed(reel_seed)
 		Sprites.res = 3
+		settings.day = 0.0      # the recorded reel predates day and night
+		settings.beetle = 0
 	for k in KINDS:
 		tex[k] = [_sprite(k, true), _sprite(k, false)]
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+	# Daylight on the ground (only when "daylight colours" is on), behind everything
+	ground = Node2D.new()
+	ground.show_behind_parent = true
+	ground.draw.connect(_draw_ground)
+	add_child(ground)
 
 	# Flowers: one GPU-instanced quad each
 	var quad := QuadMesh.new()
@@ -131,10 +149,10 @@ func _ready() -> void:
 	var mmi := MultiMeshInstance2D.new()
 	mmi.multimesh = mm
 	mmi.show_behind_parent = true
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://flower.gdshader")
-	mat.set_shader_parameter("pad", QUAD_PAD)
-	mmi.material = mat
+	flower_mat = ShaderMaterial.new()
+	flower_mat.shader = load("res://flower.gdshader")
+	flower_mat.set_shader_parameter("pad", QUAD_PAD)
+	mmi.material = flower_mat
 	add_child(mmi)
 
 	var vignette := ColorRect.new()
@@ -182,6 +200,8 @@ func _sprite(kind: String, up: bool) -> ImageTexture:
 			return Sprites.bee(up)
 		"moth":
 			return Sprites.moth(up)
+		"beetle":
+			return Sprites.beetle(up)
 	return Sprites.hummingbird(up)
 
 
@@ -217,6 +237,8 @@ func reset_garden() -> void:
 	flowers.clear()
 	familiars.clear()
 	particles.clear()
+	fireflies.clear()
+	wisps.clear()
 	history.clear()
 	selected = null
 	sim_time = 0.0
@@ -240,8 +262,8 @@ func add_flower(pos: Vector2, g: Genome, age: float) -> Flower:
 	f.id = next_id
 	next_id += 1
 	f.age = age
-	# Glow and nectar are expensive: flashy flowers live shorter lives
-	f.life = float(settings.life) * (1.0 - 0.25 * g.glow - 0.25 * g.nectar) * randf_range(0.85, 1.15)
+	# Glow, nectar and scent are expensive: flashy flowers live shorter lives
+	f.life = float(settings.life) * (1.0 - 0.25 * g.glow - 0.25 * g.nectar - 0.1 * g.scent) * randf_range(0.85, 1.15)
 	flowers.append(f)
 	max_gen = maxi(max_gen, g.gen)
 	return f
@@ -288,6 +310,10 @@ func _physics_process(delta: float) -> void:
 			step(delta * warp / steps)
 	update_particles(delta)
 	update_multimesh()
+	var light := daylight()
+	flower_mat.set_shader_parameter("day", light)
+	flower_mat.set_shader_parameter("sky", float(settings.daylight))
+	ground.queue_redraw()
 	queue_redraw()
 	overlay.queue_redraw()
 
@@ -303,18 +329,79 @@ func _physics_process(delta: float) -> void:
 				history.pop_front()
 		ui.refresh_stats(s)
 		if log_mode and sim_time >= next_log:
-			next_log += 30.0
+			next_log += 30.0 if not day_on() else float(settings.day) / 6.0
 			_log(s)
 	if capture_dir != "":
 		_capture()
 
 
+# --------------------------------------------
+#  Day and night
+# --------------------------------------------
+func day_on() -> bool:
+	return float(settings.day) > 0.0
+
+
+## Time of day, 0..1: 0 midnight, 0.25 sunrise, 0.5 noon, 0.75 sunset.
+func time_of_day() -> float:
+	if not day_on():
+		return 0.5
+	return fposmod(DAWN_TOD + sim_time / float(settings.day), 1.0)
+
+
+## How high the sun is, from −1 (midnight) to +1 (noon).
+func sun_height() -> float:
+	return -cos(TAU * time_of_day())
+
+
+## 0 at night, 1 in full day. With the cycle off it stays 0: the original night garden.
+func daylight() -> float:
+	if not day_on():
+		return 0.0
+	return smoothstep(-0.15, 0.25, sun_height())
+
+
+func part_of_day() -> String:
+	if not day_on():
+		return "endless night"
+	var e := sun_height()
+	if e > 0.35:
+		return "day"
+	if e > -0.12:
+		return "dawn" if time_of_day() < 0.5 else "dusk"
+	return "night"
+
+
+## Who is awake: bees and hummingbirds by day, moths from dusk, beetles at night.
+func activity(kind: String) -> float:
+	if not day_on():
+		return 0.0 if kind == "firefly" else 1.0
+	var e := sun_height()
+	match kind:
+		"bee":
+			return smoothstep(0.0, 0.35, e)
+		"hummingbird":
+			return smoothstep(-0.05, 0.3, e)    # up a little earlier than the bees
+		"moth":
+			return 1.0 - smoothstep(-0.1, 0.15, e)
+		"beetle":
+			return 1.0 - smoothstep(-0.25, 0.0, e)
+		"firefly":
+			return 1.0 - smoothstep(-0.15, 0.1, e)
+	return 1.0
+
+
 func step(dt: float) -> void:
 	sim_time += dt
+	var night := 1.0 - daylight()
 
 	for f in flowers:
 		f.age += dt
 		f.nectar_left = minf(1.0, f.nectar_left + (0.1 + 0.3 * f.g.nectar) * dt)
+		# scent drifts off open flowers, most of all at night
+		if f.is_open() and wisps.size() < MAX_WISPS and randf() < 0.8 * f.g.scent * f.g.scent * (0.25 + 0.75 * night) * dt:
+			wisps.append({"pos": f.pos + Vector2.from_angle(randf() * TAU) * f.radius() * 0.5,
+				"vel": Vector2(randf_range(4, 12), randf_range(-14, -6)), "life": 3.0, "seed": randf() * TAU})
 		if not f.announced and f.age > 3.0:
 			f.announced = true
 			if f.g.moon:
@@ -343,6 +430,7 @@ func step(dt: float) -> void:
 			add_flower(spot, Genome.wild(MOON_FREQ * 0.5), -randf_range(0.5, 2.0))
 
 	sync_familiars()
+	update_fireflies(dt)
 	for p in familiars:
 		update_familiar(p, dt)
 	familiars = familiars.filter(func(p: Familiar) -> bool:
@@ -375,21 +463,32 @@ static func hue_dist(a: float, b: float) -> float:
 ## How much a familiar likes a flower (real pollination syndromes):
 ##   bees: blue / violet (they see into the ultraviolet, not red)
 ##   hummingbirds: red, nectar-rich, pointy tubular petals
-##   moths: pale, glowing flowers that show up at night
+##   moths: scent first, then pale, glowing flowers that show up in moonlight
+##   beetles: strong scent, open bowl-shaped (round) flowers, pale or dull colours
 func preference(kind: String, g: Genome) -> float:
 	match kind:
 		"bee":
-			return 0.04 + exp(-pow(hue_dist(g.hue, 0.7) / 0.1, 2.0)) * g.sat * (0.5 + 0.5 * g.nectar)
+			return 0.04 + exp(-pow(hue_dist(g.hue, 0.7) / 0.1, 2.0)) * g.sat * (0.5 + 0.5 * g.nectar) * (0.85 + 0.3 * g.scent)
 		"hummingbird":
 			return 0.04 + exp(-pow(hue_dist(g.hue, 0.0) / 0.07, 2.0)) * g.sat * (0.2 + g.nectar) * (0.5 + 0.5 * g.shape)
 		"moth":
-			return 0.04 + pow((1.0 - g.sat) * 0.5 + g.glow * 0.5, 2.0) * 2.0 * (0.5 + 0.5 * g.nectar)
+			return 0.04 + pow(g.scent * 0.4 + (1.0 - g.sat) * 0.3 + g.glow * 0.3, 2.0) * 2.0 * (0.5 + 0.5 * g.nectar)
+		"beetle":
+			return 0.04 + g.scent * g.scent * 1.6 * (0.4 + 0.6 * (1.0 - g.shape)) * (0.6 + 0.4 * (1.0 - g.sat)) * (0.7 + 0.3 * g.nectar)
 	return 0.0
+
+
+## How far away a familiar notices a flower (px). Night foragers follow their
+## noses: a strongly scented flower can be smelled from four times as far.
+func reach(kind: String, g: Genome) -> float:
+	if kind == "moth" or kind == "beetle":
+		return 240.0 * (0.5 + 1.5 * g.scent)
+	return 240.0
 
 
 func sync_familiars() -> void:
 	for kind in KINDS:
-		var want := int(settings[kind])
+		var want := int(round(float(settings[kind]) * activity(kind)))
 		var active: Array[Familiar] = []
 		for p in familiars:
 			if p.kind == kind and not p.leaving:
@@ -429,7 +528,7 @@ func choose_flower(p: Familiar) -> Flower:
 		if not f.is_open() or f == p.last:
 			continue
 		var d := p.pos.distance_to(f.pos)
-		var w := preference(p.kind, f.g) * (0.15 + f.nectar_left) / (1.0 + pow(d / 240.0, 2.0))
+		var w := preference(p.kind, f.g) * (0.15 + f.nectar_left) / (1.0 + pow(d / reach(p.kind, f.g), 2.0))
 		cands.append(f)
 		weights.append(w)
 		total += w
@@ -538,6 +637,31 @@ func update_particles(dt: float) -> void:
 		p.vel *= 0.96
 		p.life -= dt
 	particles = particles.filter(func(p: Dictionary) -> bool: return p.life > 0.0)
+	for w in wisps:
+		w.seed += dt * 1.3
+		w.pos += (w.vel + Vector2(sin(w.seed) * 6.0, 0.0)) * dt
+		w.life -= dt
+	wisps = wisps.filter(func(w: Dictionary) -> bool: return w.life > 0.0)
+
+
+## Fireflies: glowing scenery from dusk on (they rarely pollinate, so they don't visit flowers).
+func update_fireflies(dt: float) -> void:
+	var want := int(round(MAX_FIREFLIES * activity("firefly")))
+	while fireflies.size() < want:
+		fireflies.append({"pos": Vector2(randf_range(MARGIN, W - MARGIN), randf_range(MARGIN, H - MARGIN)),
+			"heading": randf() * TAU, "phase": randf() * TAU, "rate": randf_range(1.6, 3.2), "fade": 0.0, "leaving": false})
+	var keep := 0
+	for f in fireflies:
+		keep += 1
+		f.leaving = keep > want
+		f.fade = clampf(f.fade + (-0.5 if f.leaving else 0.5) * dt, 0.0, 1.0)
+		f.phase += f.rate * dt
+		f.heading += randf_range(-1.5, 1.5) * dt
+		var home: Vector2 = Vector2(W, H) / 2.0 - f.pos
+		if absf(home.x) > W * 0.42 or absf(home.y) > H * 0.42:
+			f.heading = lerp_angle(f.heading, home.angle(), 1.2 * dt)
+		f.pos += Vector2.from_angle(f.heading) * 18.0 * dt
+	fireflies = fireflies.filter(func(f: Dictionary) -> bool: return not (f.leaving and f.fade <= 0.0))
 
 
 # --------------------------------------------
@@ -563,6 +687,13 @@ func _draw() -> void:
 			var tw := 0.5 + 0.5 * sin(sim_time * 4.0 + f.id)
 			draw_circle(f.pos, 2.0, Color(1.0, 0.85, 0.5, 0.35 + 0.4 * tw), true, -1.0, true)
 
+	# scent drifting off the flowers
+	for w in wisps:
+		var t: float = w.life / 3.0
+		draw_circle(w.pos, 2.0 + 5.0 * (1.0 - t), Color(0.92, 0.82, 1.0, 0.16 * t * minf(1.0, (1.0 - t) * 6.0)), true, -1.0, true)
+
+	_draw_sky_clock()
+
 	for p in familiars:
 		var sp: Dictionary = SPECIES[p.kind]
 		var frames: Array = tex[p.kind]
@@ -576,6 +707,13 @@ func _draw() -> void:
 			# a dusting of pollen
 			draw_circle(p.pos + Vector2(-4.0 * p.face, 6), 2.2, Color(1.0, 0.85, 0.35, 0.9), true, -1.0, true)
 
+	for f in fireflies:
+		var b: float = pow(maxf(0.0, sin(f.phase)), 6.0) * f.fade
+		if b > 0.01:
+			draw_circle(f.pos, 11.0, Color(0.75, 1.0, 0.35, 0.07 * b), true, -1.0, true)
+			draw_circle(f.pos, 5.0, Color(0.8, 1.0, 0.4, 0.22 * b), true, -1.0, true)
+			draw_circle(f.pos, 1.8, Color(0.95, 1.0, 0.7, 0.95 * b), true, -1.0, true)
+
 	for p in particles:
 		var t: float = p.life / p.max
 		var c: Color = p.color
@@ -584,6 +722,45 @@ func _draw() -> void:
 			draw_circle(p.pos, 2.5 * t + 0.5, c, true, -1.0, true)
 		else:
 			draw_string(font, p.pos - Vector2(160, 0), p.text, HORIZONTAL_ALIGNMENT_CENTER, 320, 20, c)
+
+
+## A soft sun crossing the top of the garden by day, and a small moon by night.
+func _draw_sky_clock() -> void:
+	if not day_on() or reel_mode:
+		return
+	var tod := time_of_day()
+	var e := sun_height()
+	if e > -0.1:
+		var k := fposmod(tod - 0.25, 1.0) / 0.5             # 0 at sunrise, 1 at sunset
+		var pos := Vector2(lerpf(W * 0.08, W * 0.92, k), H * (0.24 - 0.1 * maxf(e, 0.0)))
+		var a := smoothstep(-0.1, 0.1, e)
+		for i in 6:
+			draw_circle(pos, 14.0 + i * 9.0, Color(1.0, 0.82, 0.5, 0.035 * a), true, -1.0, true)
+		draw_circle(pos, 9.0, Color(1.0, 0.9, 0.62, 0.75 * a), true, -1.0, true)
+	if e < 0.1:
+		var k := fposmod(tod - 0.75, 1.0) / 0.5             # 0 at dusk, 1 at dawn
+		var pos := Vector2(lerpf(W * 0.08, W * 0.92, k), H * (0.24 - 0.1 * maxf(-e, 0.0)))
+		var a := 1.0 - smoothstep(-0.1, 0.1, e)
+		for i in 4:
+			draw_circle(pos, 12.0 + i * 7.0, Color(0.8, 0.86, 1.0, 0.025 * a), true, -1.0, true)
+		draw_circle(pos, 8.0, Color(0.9, 0.93, 1.0, 0.7 * a), true, -1.0, true)
+		draw_circle(pos + Vector2(3.5, -2.0), 7.0, ground_colour(), true, -1.0, true)   # crescent
+
+
+## The ground: black in wall mode; with daylight colours on, a soft meadow by
+## day, a warm glow at dawn and dusk, and black again at night.
+func ground_colour() -> Color:
+	if float(settings.daylight) < 0.5 or not day_on():
+		return Color.BLACK
+	var e := sun_height()
+	var c := Color.BLACK.lerp(Color(0.3, 0.2, 0.18), smoothstep(-0.2, 0.05, e))
+	return c.lerp(Color(0.34, 0.44, 0.29), smoothstep(0.05, 0.4, e))
+
+
+func _draw_ground() -> void:
+	var c := ground_colour()
+	if c != Color.BLACK:
+		ground.draw_rect(Rect2(0, 0, W, H), c)
 
 
 func _draw_overlay() -> void:
@@ -610,7 +787,7 @@ func card_layout(f: Flower) -> Dictionary:
 	var g := f.g
 	var lines := [
 		["Flower #%d · generation %d" % [f.id, g.gen], Color(1.0, 0.9, 0.98), 15],
-		["%s · %d petals · %s" % [g.colour_name(), g.petals, "pointy" if g.shape > 0.5 else "round"], Color(0.9, 0.85, 1.0), 13],
+		["%s · %d petals · %s%s" % [g.colour_name(), g.petals, "pointy" if g.shape > 0.5 else "round", " · fragrant" if g.scent > 0.6 else ""], Color(0.9, 0.85, 1.0), 13],
 		["moon gene: %s" % g.moon_label(), Color(0.8, 0.88, 1.0), 13],
 	]
 	for i in Genome.N:
@@ -646,6 +823,7 @@ func compute_stats() -> Dictionary:
 	var n := 0
 	var glow := 0.0
 	var nectar := 0.0
+	var scent := 0.0
 	var moon_alleles := 0
 	var moon_flowers := 0
 	var gen_sum := 0
@@ -660,6 +838,7 @@ func compute_stats() -> Dictionary:
 			hues[int(g.hue * 24.0) % 24] += g.sat
 		glow += g.glow
 		nectar += g.nectar
+		scent += g.scent
 		moon_alleles += int(g.moon_a) + int(g.moon_b)
 		gen_sum += g.gen
 	var q := moon_alleles / maxf(2.0 * n, 1.0)
@@ -670,10 +849,10 @@ func compute_stats() -> Dictionary:
 		if not p.leaving:
 			counts[p.kind] += 1
 	return {
-		"n": n, "hues": hues, "glow": glow / maxf(n, 1), "nectar": nectar / maxf(n, 1),
+		"n": n, "hues": hues, "glow": glow / maxf(n, 1), "nectar": nectar / maxf(n, 1), "scent": scent / maxf(n, 1),
 		"q": q, "moon_frac": float(moon_flowers) / maxf(n, 1), "hw": q * q,
 		"gen": gen_sum / maxf(n, 1), "max_gen": max_gen, "bloomed": moonflowers_bloomed,
-		"familiars": counts, "time": sim_time,
+		"familiars": counts, "time": sim_time, "part": part_of_day(), "tod": time_of_day(),
 	}
 
 
@@ -683,9 +862,9 @@ func _log(s: Dictionary) -> void:
 	for i in 24:
 		if hues[i] > hues[best]:
 			best = i
-	print("t=%4ds flowers=%3d gen=%.1f q(moon)=%.2f moonflowers=%.0f%% (HW %.0f%%) glow=%.2f nectar=%.2f top hue=%s" % [
-		int(s.time), s.n, s.gen, s.q, s.moon_frac * 100.0, s.hw * 100.0, s.glow, s.nectar,
-		Genome.hue_name((best + 0.5) / 24.0)])
+	print("t=%4ds %-5s flowers=%3d gen=%.1f q(moon)=%.2f moonflowers=%.0f%% (HW %.0f%%) glow=%.2f nectar=%.2f scent=%.2f top hue=%s out=%s" % [
+		int(s.time), s.part, s.n, s.gen, s.q, s.moon_frac * 100.0, s.hw * 100.0, s.glow, s.nectar, s.scent,
+		Genome.hue_name((best + 0.5) / 24.0), s.familiars])
 
 
 func _capture() -> void:

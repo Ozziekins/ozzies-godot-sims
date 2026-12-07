@@ -4,12 +4,15 @@
 # two alleles. The moon gene is classic Mendelian: "m" is recessive, so only
 # m/m flowers become moonflowers, while M/m carriers look normal but can
 # pass it on.
+#
+# Scent is a continuous gene like the rest. Night pollinators (moths, beetles)
+# find flowers mostly by smell, so scent decides who gets visited after dark.
 class_name Genome
 extends RefCounted
 
-enum { HUE, SAT, GLOW, PETALS, SHAPE, NECTAR, SIZE }
-const N := 7
-const GENE_NAMES := ["hue", "colour", "glow", "petals", "shape", "nectar", "size"]
+enum { HUE, SAT, GLOW, PETALS, SHAPE, NECTAR, SIZE, SCENT }
+const N := 8
+const GENE_NAMES := ["hue", "colour", "glow", "petals", "shape", "nectar", "size", "scent"]
 const HUE_NAMES := ["red", "orange", "gold", "lime", "green", "jade", "teal",
 	"sky", "blue", "violet", "purple", "pink"]
 
@@ -27,6 +30,7 @@ var petals: int
 var shape: float
 var nectar: float
 var size: float
+var scent: float
 var moon: bool
 
 
@@ -46,6 +50,8 @@ static func wild(moon_freq: float) -> Genome:
 	g.b[GLOW] = randf_range(0.05, 0.4)
 	g.a[NECTAR] = randf_range(0.15, 0.55)
 	g.b[NECTAR] = randf_range(0.15, 0.55)
+	g.a[SCENT] = randf_range(0.0, 0.45)   # wild flowers start out faintly scented
+	g.b[SCENT] = randf_range(0.0, 0.45)
 	g.moon_a = randf() < moon_freq
 	g.moon_b = randf() < moon_freq
 	g.express()
@@ -95,11 +101,13 @@ func express() -> void:
 	shape = (a[SHAPE] + b[SHAPE]) * 0.5
 	nectar = (a[NECTAR] + b[NECTAR]) * 0.5
 	size = (a[SIZE] + b[SIZE]) * 0.5
+	scent = (a[SCENT] + b[SCENT]) * 0.5
 	moon = moon_a and moon_b
 	if moon:
 		# Moonflowers lose their pigment and glow silver
 		sat = 0.06
 		glow = maxf(glow, 0.85)
+		scent = maxf(scent, 0.75)   # like the real moonflower: white and sweetly fragrant
 
 
 func moon_genotype() -> String:
